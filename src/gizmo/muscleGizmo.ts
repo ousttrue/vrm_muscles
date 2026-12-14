@@ -9,6 +9,42 @@ const RING_COLORS = [0xff6b6b, 0x5fd38a, 0x6ba8ff];
 const RING_RADIUS_PX = [90, 74, 58];
 const PICK_PX = 9;
 const SEGMENTS = 96;
+/** Ring band cross-section, relative to the ring radius: width (radial) and height (along the axis). */
+const BAND_W = 0.08;
+const BAND_H = 0.025;
+const ARC_W = 0.11;
+const ARC_H = 0.04;
+const SECTOR_OPACITY = 0.12;
+const SECTOR_OPACITY_ACTIVE = 0.25;
+
+/**
+ * A band along the unit circle in the XY plane from angle a0 to a1 with a rectangular cross-section
+ * (radius rIn..rOut, z -h..h), closed at the ends when it is not a full circle. Flat normals.
+ */
+export function bandGeometry(a0: number, a1: number, n: number, rIn: number, rOut: number, h: number): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const corner = (a: number, r: number, z: number) => [Math.cos(a) * r, Math.sin(a) * r, z];
+  const quad = (p: number[], q: number[], r: number[], t: number[]) => pos.push(...p, ...q, ...r, ...p, ...r, ...t);
+  for (let i = 0; i < n; i++) {
+    const s = a0 + ((a1 - a0) * i) / n;
+    const e = a0 + ((a1 - a0) * (i + 1)) / n;
+    quad(corner(s, rOut, -h), corner(e, rOut, -h), corner(e, rOut, h), corner(s, rOut, h)); // outer
+    quad(corner(s, rIn, h), corner(e, rIn, h), corner(e, rIn, -h), corner(s, rIn, -h)); // inner
+    quad(corner(s, rIn, h), corner(s, rOut, h), corner(e, rOut, h), corner(e, rIn, h)); // top (+z)
+    quad(corner(s, rIn, -h), corner(e, rIn, -h), corner(e, rOut, -h), corner(s, rOut, -h)); // bottom
+  }
+  if (Math.abs(a1 - a0) < Math.PI * 2 - 1e-9) {
+    for (const [a, sign] of [[a0, -1], [a1, 1]] as const) {
+      const c = [corner(a, rIn, -h), corner(a, rOut, -h), corner(a, rOut, h), corner(a, rIn, h)] as const;
+      if (sign > 0) quad(c[0], c[1], c[2], c[3]);
+      else quad(c[3], c[2], c[1], c[0]);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
 
 /** Preferred child bone, used to find the direction a bone points in. */
 function childCandidates(bone: string): string[] {
@@ -42,8 +78,9 @@ interface Ring {
   muscle: MuscleDef;
   index: number;
   group: THREE.Group; // local frame: X = reference (0°), Z = axis, rotation +θ from X towards Y
-  full: THREE.Line;
-  arc: THREE.Line;
+  full: THREE.Mesh;
+  arc: THREE.Mesh;
+  sector: THREE.Mesh;
   handle: THREE.Mesh;
   label: HTMLDivElement;
   color: number;
@@ -123,8 +160,12 @@ export class MuscleGizmo {
   select(bone: string | undefined): void {
     for (const r of this.rings) {
       this.root.remove(r.group);
-      r.full.geometry.dispose();
-      r.arc.geometry.dispose();
+      r.group.traverse((o) => {
+        if (o instanceof THREE.Mesh) {
+          o.geometry.dispose();
+          (o.material as THREE.Material).dispose();
+        }
+      });
       r.label.remove();
     }
     this.rings = [];
@@ -155,43 +196,56 @@ export class MuscleGizmo {
     const color = RING_COLORS[index % RING_COLORS.length]!;
     const group = new THREE.Group();
 
-    const circle = (a0: number, a1: number, n: number) => {
-      const pts: THREE.Vector3[] = [];
-      for (let i = 0; i <= n; i++) {
-        const a = a0 + ((a1 - a0) * i) / n;
-        pts.push(new THREE.Vector3(Math.cos(a), Math.sin(a), 0));
-      }
-      return new THREE.BufferGeometry().setFromPoints(pts);
-    };
-    const mat = (opacity: number) => new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true, opacity });
-    const full = new THREE.Line(circle(0, Math.PI * 2, SEGMENTS), mat(0.35));
+    // Shaded (lit, plus emissive so it stays bright) and drawn on top of the model.
+    const mat = (opacity: number) =>
+      new THREE.MeshLambertMaterial({
+        color,
+        emissive: new THREE.Color(color).multiplyScalar(0.55),
+        depthTest: false,
+        transparent: true,
+        opacity,
+        side: THREE.DoubleSide,
+      });
+    // full ring: a thin band; range arc: slightly wider and taller, opaque
+    const full = new THREE.Mesh(bandGeometry(0, Math.PI * 2, SEGMENTS, 1 - BAND_W / 2, 1 + BAND_W / 2, BAND_H / 2), mat(0.35));
     const arcN = Math.max(2, Math.ceil(((lim.maxDeg - lim.minDeg) / 360) * SEGMENTS));
-    const arcGeom = circle(lim.minDeg * DEG2RAD, lim.maxDeg * DEG2RAD, arcN);
-    // range arc + radial ticks at min / max, 0° tick drawn longer
-    const arc = new THREE.Line(arcGeom, mat(1));
+    const arc = new THREE.Mesh(
+      bandGeometry(lim.minDeg * DEG2RAD, lim.maxDeg * DEG2RAD, arcN, 1 - ARC_W / 2, 1 + ARC_W / 2, ARC_H / 2),
+      mat(1),
+    );
+    // radial ticks: 0° (T-Pose) longer, min / max shorter
     const tick = (deg: number, inner: number, outer: number, opacity: number) => {
       const a = deg * DEG2RAD;
-      const g = new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(Math.cos(a) * inner, Math.sin(a) * inner, 0),
-        new THREE.Vector3(Math.cos(a) * outer, Math.sin(a) * outer, 0),
-      ]);
-      return new THREE.Line(g, mat(opacity));
+      const m = new THREE.Mesh(new THREE.BoxGeometry(outer - inner, ARC_W * 0.35, ARC_H * 1.4), mat(opacity));
+      m.position.set(Math.cos(a) * (inner + outer) / 2, Math.sin(a) * (inner + outer) / 2, 0);
+      m.rotation.z = a;
+      return m;
     };
     const handle = new THREE.Mesh(
-      new THREE.SphereGeometry(0.06, 12, 8),
+      new THREE.SphereGeometry(0.07, 16, 10),
       new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true }),
     );
-    for (const o of [full, arc, handle, tick(0, 0.75, 1.25, 1), tick(lim.minDeg, 0.9, 1.1, 0.8), tick(lim.maxDeg, 0.9, 1.1, 0.8)]) {
+    const ticks = [tick(0, 0.78, 1.22, 1), tick(lim.minDeg, 0.9, 1.1, 0.9), tick(lim.maxDeg, 0.9, 1.1, 0.9)];
+    // range of motion as a translucent sector from the center to the band
+    const sector = new THREE.Mesh(
+      new THREE.CircleGeometry(1 - ARC_W / 2, arcN, lim.minDeg * DEG2RAD, (lim.maxDeg - lim.minDeg) * DEG2RAD),
+      new THREE.MeshBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true, opacity: SECTOR_OPACITY, side: THREE.DoubleSide }),
+    );
+    sector.renderOrder = 999; // under the bands, ticks and handle
+    group.add(sector);
+    for (const o of [full, arc, ...ticks]) {
       o.renderOrder = 1000;
       group.add(o);
     }
+    handle.renderOrder = 1001; // nothing depth-tests: draw the handle last so it stays visible
+    group.add(handle);
     this.root.add(group);
 
     const label = document.createElement("div");
     label.className = "gizmo-label";
     label.style.borderColor = `#${color.toString(16).padStart(6, "0")}`;
     this.labelLayer.appendChild(label);
-    return { muscle, index, group, full, arc, handle, label, color, axisWorld: new THREE.Vector3(), refWorld: new THREE.Vector3(), radius: 0.1 };
+    return { muscle, index, group, full, arc, sector, handle, label, color, axisWorld: new THREE.Vector3(), refWorld: new THREE.Vector3(), radius: 0.1 };
   }
 
   /** Direction the bone points to in the spec frame (T-Pose). */
@@ -267,7 +321,10 @@ export class MuscleGizmo {
       const ha = deg * DEG2RAD;
       ring.handle.position.set(Math.cos(ha), Math.sin(ha), 0);
       const active = this.drag?.ring === ring || this.hover === ring;
-      (ring.arc.material as THREE.LineBasicMaterial).color.set(active ? 0xffffff : ring.color);
+      (ring.sector.material as THREE.MeshBasicMaterial).opacity = active ? SECTOR_OPACITY_ACTIVE : SECTOR_OPACITY;
+      const arcMat = ring.arc.material as THREE.MeshLambertMaterial;
+      arcMat.color.set(active ? 0xffffff : ring.color);
+      arcMat.emissive.set(active ? 0x999999 : new THREE.Color(ring.color).multiplyScalar(0.55));
       ring.handle.scale.setScalar(active ? 1.4 : 1);
 
       // label at the handle
@@ -276,6 +333,7 @@ export class MuscleGizmo {
       ring.label.textContent = `${ring.muscle.name} ${formatDeg(deg)}°`;
       ring.label.style.transform = `translate(${s.x + 10}px, ${s.y - 8}px)`;
       ring.label.classList.toggle("active", active);
+      ring.label.hidden = !!this.drag; // labels would cover the ring while dragging
     }
   }
 
