@@ -185,7 +185,13 @@ function buildPresets() {
 }
 
 // --- sliders ---
-const sliders = new MuscleSliders($("sliders"), (name, deg) => setMuscle(name, deg, "slider"));
+const sliders = new MuscleSliders(
+  $("sliders"),
+  (name, deg) => setMuscle(name, deg, "slider"),
+  (bone) => {
+    if (gizmo.selectedBone !== bone) gizmo.select(bone);
+  },
+);
 
 // --- gizmos (root first: its pointerdown runs before the muscle gizmo's joint picking) ---
 const currentRoot = (): RootState | undefined => {

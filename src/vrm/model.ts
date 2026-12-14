@@ -5,6 +5,7 @@ import { applyOverrides, type EffectiveProfile, type Profile } from "../muscles/
 import { boneRotation, type MuscleValues } from "../muscles/compose";
 import { quatTurnY180, vecTurnY180, type Quat, type Vec3 } from "../muscles/math";
 import { buildVrma, type VrmaBone } from "./vrma";
+import { createPickBoxes } from "./pickBoxes";
 import type { PoseRoot } from "../pose/pose";
 import type { Diagnostic } from "../pose/pose";
 import { readMuscleExtension, type MuscleExtension } from "./extension";
@@ -20,6 +21,12 @@ export interface LoadedModel {
    * null if the model lacks the bone.
    */
   getBoneNode(bone: string): THREE.Object3D | null;
+  /** Optional: the bone whose geometry the ray hits first (box man). */
+  pickBone?(ray: THREE.Ray): string | undefined;
+  /** Optional: highlight a bone under the pointer (undefined: none). */
+  setHover?(bone: string | undefined): void;
+  /** Optional: highlight the selected bone (the one showing the gizmo). */
+  setSelected?(bone: string | undefined): void;
   /** Per-frame update (VRM: transfer normalized -> raw bones, spring bones, ...). */
   update(dt: number): void;
   dispose(): void;
@@ -79,12 +86,21 @@ export async function loadVrmFromUrl(url: string, profile: Profile): Promise<Loa
 
   const hips = vrm.humanoid.getNormalizedBoneNode("hips");
   const restHipsPosition = hips ? hips.position.clone() : new THREE.Vector3();
+  const getBoneNode = (bone: string) => vrm.humanoid.getNormalizedBoneNode(bone as VRMHumanBoneName);
+  // invisible box man fitted to this skeleton, for picking (built at rest, right after loading)
+  const pick = createPickBoxes(["hips", ...profile.bones.map((b) => b.bone)], getBoneNode, vrm.scene);
   return {
     label: `VRM ${vrm0 ? "0.x" : "1.0"}`,
     scene: vrm.scene,
-    getBoneNode: (bone) => vrm.humanoid.getNormalizedBoneNode(bone as VRMHumanBoneName),
+    getBoneNode,
+    pickBone: (ray) => pick.pickBone(ray),
+    setHover: (bone) => pick.setHover(bone),
+    setSelected: (bone) => pick.setSelected(bone),
     update: (dt) => vrm.update(dt),
-    dispose: () => VRMUtils.deepDispose(vrm.scene),
+    dispose: () => {
+      pick.dispose();
+      VRMUtils.deepDispose(vrm.scene);
+    },
     vrm,
     extension,
     effective,

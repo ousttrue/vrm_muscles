@@ -37,6 +37,8 @@ export class MuscleSliders {
   constructor(
     private readonly container: HTMLElement,
     private readonly onChange: (muscle: string, deg: number) => void,
+    /** Called when the user starts operating a bone's slider / degrees field. */
+    private readonly onSelectBone?: (bone: string) => void,
   ) {}
 
   build(profile: Profile, limits: ReadonlyMap<string, MuscleLimit>, presentBones: (bone: string) => boolean): void {
@@ -56,7 +58,9 @@ export class MuscleSliders {
     const by = (region: Region, side?: "left" | "right") =>
       profile.bones.filter((b) => boneRegion(b.bone) === region && (side === undefined || b.side === side));
 
-    const trunk = group(REGION_LABEL.trunk, by("trunk"));
+    // trunk top to bottom, as on screen (descending Y): head, neck, upperChest, chest, spine.
+    // The profile lists the spine chain upward, so this is its reverse for any humanoid.
+    const trunk = group(REGION_LABEL.trunk, by("trunk").reverse());
     trunk.classList.add("side-center");
     this.container.appendChild(trunk);
     for (const region of ["arm", "fingers", "leg"] as const) {
@@ -126,6 +130,10 @@ export class MuscleSliders {
       row.append(label, range, number, unit);
       det.appendChild(row);
 
+      const select = () => this.onSelectBone?.(b.bone);
+      slider.addEventListener("pointerdown", select);
+      slider.addEventListener("focus", select);
+      number.addEventListener("focus", select);
       slider.addEventListener("input", () => {
         if (!limit) return;
         this.onChange(m.name, Math.round(normalizedToDeg(Number(slider.value), limit) * 10) / 10);
@@ -151,14 +159,16 @@ export class MuscleSliders {
     }
   }
 
-  /** Open the group containing the bone, highlight its heading and scroll to it. */
+  /** Open the group containing the bone, highlight its heading and slider rows, and scroll to it. */
   focusBone(bone: string | undefined): void {
     for (const [name, ui] of this.boneUi) ui.heading.classList.toggle("selected", name === bone);
+    for (const r of this.rows.values()) r.el.classList.toggle("selected", bone !== undefined && r.name.startsWith(bone + "."));
     if (!bone) return;
     const ui = this.boneUi.get(bone);
     if (ui) {
       ui.group.open = true;
-      ui.heading.scrollIntoView({ block: "nearest" });
+      // don't scroll while the user is operating the panel itself (selection came from a slider)
+      if (!this.container.contains(document.activeElement)) ui.heading.scrollIntoView({ block: "nearest" });
     }
   }
 }

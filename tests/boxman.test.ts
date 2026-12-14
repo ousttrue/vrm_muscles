@@ -86,3 +86,50 @@ describe("box man joint shapes follow the muscles", () => {
     applyPose(m, {});
   });
 });
+
+describe("box man picking", () => {
+  const m = createBoxman(P);
+  const k = 0.8778; // default body scale (1.58 m, 6 heads)
+  const fromFront = (x: number, y: number) => new THREE.Ray(new THREE.Vector3(x, y, 5), new THREE.Vector3(0, 0, -1));
+
+  it("picks the bone of the box under the ray", () => {
+    m.scene.updateMatrixWorld(true);
+    expect(m.pickBone!(fromFront(0.29 * k, 1.36 * k))).toBe("leftUpperArm");
+    expect(m.pickBone!(fromFront(-0.55 * k, 1.36 * k))).toBe("rightLowerArm");
+    expect(m.pickBone!(fromFront(0, 1.11 * k))).toBe("spine");
+    expect(m.pickBone!(fromFront(0.09 * k, 0.3 * k))).toBe("leftLowerLeg");
+    expect(m.pickBone!(fromFront(1.5, 1.0))).toBeUndefined();
+  });
+
+  it("follows the pose", () => {
+    applyPose(m, { "leftUpperArm.abduction": -90 }); // arm straight down
+    m.scene.updateMatrixWorld(true);
+    expect(m.pickBone!(fromFront(0.29 * k, 1.36 * k))).not.toBe("leftUpperArm");
+    expect(m.pickBone!(fromFront(0.16 * k, (1.36 - 0.13) * k))).toBe("leftUpperArm");
+    applyPose(m, {});
+  });
+});
+
+describe("box man hover highlight", () => {
+  const m = createBoxman(P);
+  const outlines = () => {
+    const visible: string[] = [];
+    m.scene.traverse((o) => {
+      if (o instanceof THREE.LineSegments && o.visible) visible.push(o.parent!.userData.bone as string);
+    });
+    return visible;
+  };
+
+  it("shows a wireframe on the hovered bone's box only, and does not affect picking", () => {
+    expect(outlines()).toEqual([]);
+    m.setHover!("leftUpperArm");
+    expect(outlines()).toEqual(["leftUpperArm"]);
+    m.setHover!("head");
+    expect(outlines()).toEqual(["head"]);
+    m.scene.updateMatrixWorld(true);
+    const ray = new THREE.Ray(new THREE.Vector3(0.29 * 0.8778, 1.36 * 0.8778, 5), new THREE.Vector3(0, 0, -1));
+    expect(m.pickBone!(ray)).toBe("leftUpperArm");
+    m.setHover!(undefined);
+    expect(outlines()).toEqual([]);
+  });
+});

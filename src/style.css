@@ -29,7 +29,7 @@ button:hover { background: #474b53; }
 .muscle-group > summary { cursor: pointer; padding: 2px 0; font-weight: bold; }
 .group-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-items: start; }
 .bone-heading { margin-top: 4px; font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #aaa; border-bottom: 1px solid #383a40; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bone-heading.selected { color: #ffd866; }
+.bone-heading.selected { color: #ff66cc; border-bottom-color: #ff66cc; }
 .bone-heading.absent { color: #666; }
 .muscle-row { display: grid; grid-template-columns: 96px 1fr 58px 10px; grid-template-areas: "name slider deg unit"; gap: 6px; align-items: center; padding: 1px 0 1px 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 /* half-width columns: name + degrees on top, slider below */
@@ -41,6 +41,8 @@ button:hover { background: #474b53; }
 .muscle-deg { grid-area: deg; width: 100%; background: #1e1f22; color: #ddd; border: 1px solid #444; font-size: 12px; }
 .muscle-unit { grid-area: unit; }
 .muscle-row.disabled { opacity: 0.4; }
+/* selected bone (same pink as its box outline) */
+.muscle-row.selected { background: #ff66cc26; border-left: 2px solid #ff66cc; border-radius: 2px; }
 .muscle-row.nonzero .muscle-name { color: #9fd0ff; }
 #sliders { display: flex; flex-direction: column; gap: 6px; }
 /* left = cool, right = warm (same as the box man) */

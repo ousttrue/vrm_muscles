@@ -102,6 +102,7 @@ export class MuscleGizmo {
     // Capture phase so we run before OrbitControls (which listens on the canvas).
     opt.dom.addEventListener("pointerdown", this.onPointerDown, { capture: true });
     opt.dom.addEventListener("pointermove", this.onPointerMove);
+    opt.dom.addEventListener("pointerleave", () => this.model?.setHover?.(undefined));
     window.addEventListener("pointerup", this.onPointerUp);
   }
 
@@ -136,6 +137,7 @@ export class MuscleGizmo {
         this.rings.push(this.makeRing(m, index));
       });
     }
+    this.model?.setSelected?.(this.selectedName);
     this.opt.onSelect?.(this.selectedName);
   }
 
@@ -331,6 +333,12 @@ export class MuscleGizmo {
     return best;
   }
 
+  /** A selectable bone whose geometry is under the pointer (models that support pickBone). */
+  private pickBody(px: THREE.Vector2): string | undefined {
+    const bone = this.model?.pickBone?.(this.ray(px));
+    return bone && this.jointBones.includes(bone) ? bone : undefined;
+  }
+
   /** Signed angle (rad) of the pointer around the ring axis, measured from the reference direction. */
   private planeAngle(ring: Ring, px: THREE.Vector2): number | undefined {
     const center = ring.group.position;
@@ -348,6 +356,7 @@ export class MuscleGizmo {
     const px = this.pointer(e);
     const ring = this.pickRing(px);
     if (ring) {
+      this.model?.setHover?.(undefined);
       e.stopPropagation();
       e.preventDefault();
       const values = this.opt.getValues();
@@ -373,11 +382,14 @@ export class MuscleGizmo {
       this.opt.onDragState?.(true);
       return;
     }
-    const joint = this.pickJoint(px);
+    const joint = this.pickJoint(px) ?? this.pickBody(px);
     if (joint) {
       e.stopPropagation();
       e.preventDefault();
       this.select(joint === this.selectedName ? undefined : joint);
+    } else if (this.selectedName) {
+      // left click on the background: deselect (the root gizmo's handles stop the event before this)
+      this.select(undefined);
     }
   };
 
@@ -386,7 +398,9 @@ export class MuscleGizmo {
     const d = this.drag;
     if (!d) {
       this.hover = this.pickRing(px);
-      this.opt.dom.style.cursor = this.hover || this.pickJoint(px) ? "pointer" : "";
+      const bone = this.hover ? undefined : (this.pickJoint(px) ?? this.pickBody(px));
+      this.model?.setHover?.(bone);
+      this.opt.dom.style.cursor = this.hover || bone ? "pointer" : "";
       return;
     }
     let deltaRad: number;

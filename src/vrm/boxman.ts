@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { applyOverrides, type Profile } from "../muscles/profile";
 import type { LoadedModel } from "./model";
+import { BoxOutlines } from "./outline";
 
 /**
  * Built-in placeholder humanoid ("box man"), shown before a VRM is loaded.
@@ -180,7 +181,7 @@ const BALL_LIMIT = 0.025;
 const BALL_GAP = 1.15;
 const CYLINDER_OVERHANG = 0.0004;
 
-function halfWidth(bone: string, length: number): number {
+export function halfWidth(bone: string, length: number): number {
   if (bone === "head") return 0.09;
   if (["hips", "spine", "chest", "upperChest"].includes(bone)) return 0.07;
   return Math.min(Math.max(length * 0.2, 0.007), 0.05);
@@ -198,7 +199,7 @@ const FACE_BOXES: Array<[keyof typeof COLORS, V3, V3]> = [
 ];
 
 /** Box from head to tail with gltf_editor's orientation (axes: side, third, along). */
-function segmentBox(head: V3, tail: V3, half: number, mat: THREE.Material, geoms: THREE.BufferGeometry[]): THREE.Mesh {
+export function segmentBox(head: V3, tail: V3, half: number, mat: THREE.Material, geoms: THREE.BufferGeometry[]): THREE.Mesh {
   const d = sub(tail, head);
   const along = norm(d);
   const up: V3 = Math.abs(along[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0];
@@ -227,6 +228,16 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
   const sideMat = { center: material(COLORS.center), left: material(COLORS.left), right: material(COLORS.right) };
   const jointMat = material(COLORS.joint);
 
+  /** Mark a mesh as belonging to a bone, for picking. */
+  const tag = <T extends THREE.Object3D>(o: T, bone: string): T => {
+    o.userData.bone = bone;
+    return o;
+  };
+  const raycaster = new THREE.Raycaster();
+
+  // hover (yellow) / selection (pink) wireframes on the bone's box, as in vrm-pose
+  const boxes = new Map<string, THREE.Mesh>();
+  const outlines = new BoxOutlines(boxes, false);
   const effective = applyOverrides(profile, { presentBones: new Set(boneParents().map(([b]) => b)) });
   const baseHeads = boneHeads();
   const baseTails = boneTails(baseHeads);
@@ -257,7 +268,7 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
     if (muscles.length === 0 || muscles.length >= 3) {
       const geom = new THREE.SphereGeometry(r, 10, 6);
       geoms.push(geom);
-      node.add(new THREE.Mesh(geom, jointMat));
+      node.add(tag(new THREE.Mesh(geom, jointMat), bone));
       return;
     }
     muscles.forEach((m, i) => {
@@ -267,7 +278,7 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
         ? new THREE.CylinderGeometry(half * 1.3, half * 1.3, r * 0.8, 16) // collar
         : new THREE.CylinderGeometry(r, r, 2 * (half + CYLINDER_OVERHANG), 12); // hinge across the box
       geoms.push(geom);
-      const mesh = new THREE.Mesh(geom, jointMat);
+      const mesh = tag(new THREE.Mesh(geom, jointMat), bone); // the outer cylinder still belongs to this bone
       mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...m.axis));
       if (outer) {
         // fixed in the parent frame at this bone's head (bone frames are aligned with the model at rest)
@@ -305,7 +316,9 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
     }
     const unit = scale(span, 1 / length);
     // node-local coordinates (identity rotation): relative to the head
-    node.add(segmentBox(scale(unit, start), sub(span, scale(unit, end)), half, sideMat[side], geoms));
+    const box = tag(segmentBox(scale(unit, start), sub(span, scale(unit, end)), half, sideMat[side], geoms), bone);
+    node.add(box);
+    boxes.set(bone, box);
 
     addJoint(bone, node, parent ? nodes.get(parent)! : undefined, norm(span), half, balls.get(bone)!);
   }
@@ -323,14 +336,26 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
     mesh.position.set(...scale(center, shape.headScale));
     face.add(mesh);
   }
+  face.traverse((o) => tag(o, "head"));
   nodes.get("head")!.add(face);
 
   return {
     label: "ボックスマン",
     scene,
     getBoneNode: (bone) => nodes.get(bone) ?? null,
+    setHover: (bone) => outlines.setHover(bone),
+    setSelected: (bone) => outlines.setSelected(bone),
+    pickBone: (ray) => {
+      raycaster.ray.copy(ray);
+      for (const hit of raycaster.intersectObject(scene, true)) {
+        const bone = hit.object.userData.bone as string | undefined;
+        if (bone) return bone;
+      }
+      return undefined;
+    },
     update: () => {},
     dispose: () => {
+      outlines.dispose();
       for (const g of geoms) g.dispose();
       for (const m of mats) m.dispose();
     },
