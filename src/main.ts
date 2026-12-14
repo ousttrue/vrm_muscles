@@ -254,12 +254,20 @@ viewport.addEventListener("drop", async (e) => {
   modelInfo.textContent = `読み込み中: ${file.name}`;
   try {
     const loaded = await loadVrmFromFile(file, defaultProfile);
+    const prevHipsY = model?.restHipsPosition.y;
     setModel(loaded, file.name);
     dropHint.hidden = true;
-    // Start from the model's "rest" pose if it has one, else T-Pose. The root starts at the rest position.
-    const rest = loaded.extension.poses.find((p) => p.name === "rest");
+    // Keep the current pose: muscles are re-read against the new model's limits (clamped, warnings for
+    // disabled / missing bones); the root position is scaled by the ratio of the hips heights.
+    // The model's own poses (e.g. "rest") stay available as preset buttons.
     const diag: Diagnostic[] = [];
-    setPose({ profile: defaultProfile.id, muscles: parseMusclesObject(rest?.muscles ?? {}, context(), diag) }, "load", diag);
+    const muscles = parseMusclesObject(pose.muscles, context(), diag);
+    let root = pose.root;
+    if (root?.position && prevHipsY && prevHipsY > 1e-6) {
+      const k = loaded.restHipsPosition.y / prevHipsY;
+      root = { ...root, position: [root.position[0] * k, root.position[1] * k, root.position[2] * k] };
+    }
+    setPose({ ...pose, muscles, ...(root ? { root } : {}) }, "load", diag);
   } catch (err) {
     modelInfo.textContent = `読み込み失敗: ${err instanceof Error ? err.message : String(err)}`;
   }
