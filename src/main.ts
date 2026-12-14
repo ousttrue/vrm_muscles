@@ -12,7 +12,7 @@ import {
   type Pose,
   type PoseContext,
 } from "./pose";
-import { applyPose, loadVrmFromFile, type LoadedModel } from "./vrm/model";
+import { applyPose, exportVrma, loadVrmFromFile, type LoadedModel } from "./vrm/model";
 import { createBoxman } from "./vrm/boxman";
 import { MuscleGizmo } from "./gizmo/muscleGizmo";
 import { RootGizmo, type RootState } from "./gizmo/rootGizmo";
@@ -141,6 +141,16 @@ $("paste").addEventListener("click", async () => {
   const isJson = text.trimStart().startsWith("{");
   const r = isJson ? parsePoseJson(text, context()) : parsePoseText(text, context());
   setPose(r.pose, "load", r.diagnostics);
+});
+
+$("vrma").addEventListener("click", () => {
+  if (!model) return;
+  const blob = new Blob([exportVrma(model, pose.muscles, pose.root)], { type: "model/gltf-binary" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "pose.vrma";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 
 $("reset-root").addEventListener("click", () => {

@@ -3,7 +3,8 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMHumanBoneName } from "@pixiv/three-vrm";
 import { applyOverrides, type EffectiveProfile, type Profile } from "../muscles/profile";
 import { boneRotation, type MuscleValues } from "../muscles/compose";
-import { quatTurnY180, vecTurnY180 } from "../muscles/math";
+import { quatTurnY180, vecTurnY180, type Quat, type Vec3 } from "../muscles/math";
+import { buildVrma, type VrmaBone } from "./vrma";
 import type { PoseRoot } from "../pose/pose";
 import type { Diagnostic } from "../pose/pose";
 import { readMuscleExtension, type MuscleExtension } from "./extension";
@@ -126,4 +127,53 @@ export function applyPose(model: LoadedModel, values: MuscleValues, root?: PoseR
       hips.quaternion.identity();
     }
   }
+}
+
+/**
+ * VRMA skeleton of the model: hips + every profile bone the model has, with rest translations
+ * in the spec frame (T-Pose, +Z forward). Normalized bones rest with identity rotation, so a
+ * translation relative to an indirect ancestor is the sum of the local positions in between.
+ */
+export function vrmaSkeleton(model: LoadedModel): VrmaBone[] {
+  const toSpec = (v: THREE.Vector3): Vec3 => (model.turnedY180 ? vecTurnY180([v.x, v.y, v.z]) : [v.x, v.y, v.z]);
+  const names = ["hips", ...model.effective.profile.bones.map((b) => b.bone)];
+  const nodeToBone = new Map<THREE.Object3D, string>();
+  for (const n of names) {
+    const node = model.getBoneNode(n);
+    if (node) nodeToBone.set(node, n);
+  }
+  const out: VrmaBone[] = [];
+  const done = new Set<string>();
+  const visit = (bone: string) => {
+    if (done.has(bone)) return;
+    const node = model.getBoneNode(bone)!;
+    if (bone === "hips") {
+      out.push({ bone, parent: null, translation: toSpec(model.restHipsPosition) });
+      done.add(bone);
+      return;
+    }
+    const offset = node.position.clone();
+    let p = node.parent;
+    while (p && !nodeToBone.has(p)) {
+      offset.add(p.position);
+      p = p.parent;
+    }
+    const parent = p ? nodeToBone.get(p)! : null;
+    if (!parent) return; // not under hips: skip
+    visit(parent);
+    out.push({ bone, parent, translation: toSpec(offset) });
+    done.add(bone);
+  };
+  for (const n of nodeToBone.values()) visit(n);
+  return out;
+}
+
+/** Current pose as a .vrma (one keyframe). Disabled muscles / absent bones are 0°. */
+export function exportVrma(model: LoadedModel, values: MuscleValues, root?: PoseRoot): ArrayBuffer {
+  const enabled = (name: string) => model.effective.limits.has(name);
+  const rotations = new Map<string, Quat>();
+  for (const b of model.effective.profile.bones) rotations.set(b.bone, boneRotation(b, values, enabled));
+  rotations.set("hips", root?.rotation ?? [0, 0, 0, 1]);
+  const skeleton = vrmaSkeleton(model);
+  return buildVrma(skeleton, { rotations, hipsTranslation: root?.position ?? skeleton[0]!.translation });
 }
