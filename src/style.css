@@ -17,6 +17,7 @@ body { display: flex; }
 .gizmo-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 .gizmo-label { position: absolute; left: 0; top: 0; padding: 1px 5px; border-left: 3px solid; background: rgba(20, 20, 24, 0.75); font-family: ui-monospace, Consolas, monospace; font-size: 11px; white-space: nowrap; }
 .gizmo-label.active { background: rgba(60, 60, 70, 0.9); color: #fff; }
+.gizmo-label.hover-label { border-left-color: #ffff00; }
 #selected-bone { color: #aaa; }
 #panel { width: 440px; }
 #panel h2 { font-size: 12px; margin: 4px 0; color: #aaa; font-weight: normal; }

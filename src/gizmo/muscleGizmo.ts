@@ -119,6 +119,8 @@ export class MuscleGizmo {
     | { ring: Ring; startDeg: number; startAngle: number; mode: "plane" | "screen"; startPx: THREE.Vector2; tangentPx: THREE.Vector2; accum: number }
     | undefined;
   private readonly labelLayer: HTMLDivElement;
+  /** Name of the hovered bone, next to the pointer. */
+  private readonly hoverLabel: HTMLDivElement;
 
   constructor(private readonly opt: MuscleGizmoOptions) {
     this.root.renderOrder = 1000;
@@ -135,11 +137,15 @@ export class MuscleGizmo {
     this.labelLayer = document.createElement("div");
     this.labelLayer.className = "gizmo-labels";
     opt.dom.appendChild(this.labelLayer);
+    this.hoverLabel = document.createElement("div");
+    this.hoverLabel.className = "gizmo-label hover-label";
+    this.hoverLabel.hidden = true;
+    this.labelLayer.appendChild(this.hoverLabel);
 
     // Capture phase so we run before OrbitControls (which listens on the canvas).
     opt.dom.addEventListener("pointerdown", this.onPointerDown, { capture: true });
     opt.dom.addEventListener("pointermove", this.onPointerMove);
-    opt.dom.addEventListener("pointerleave", () => this.model?.setHover?.(undefined));
+    opt.dom.addEventListener("pointerleave", () => this.setHoverBone(undefined));
     window.addEventListener("pointerup", this.onPointerUp);
   }
 
@@ -409,12 +415,22 @@ export class MuscleGizmo {
     return Math.atan2(v.dot(y), v.dot(ring.refWorld));
   }
 
+  /** Hover outline (model) and the bone-name label next to the pointer. */
+  private setHoverBone(bone: string | undefined, px?: THREE.Vector2): void {
+    this.model?.setHover?.(bone);
+    const l = this.hoverLabel;
+    l.hidden = !bone;
+    if (!bone || !px) return;
+    l.textContent = bone;
+    l.style.transform = `translate(${px.x + 14}px, ${px.y + 10}px)`; // px: pixels in the viewport
+  }
+
   private onPointerDown = (e: PointerEvent) => {
     if (e.button !== 0 || !this.model) return;
     const px = this.pointer(e);
     const ring = this.pickRing(px);
     if (ring) {
-      this.model?.setHover?.(undefined);
+      this.setHoverBone(undefined);
       e.stopPropagation();
       e.preventDefault();
       const values = this.opt.getValues();
@@ -457,7 +473,7 @@ export class MuscleGizmo {
     if (!d) {
       this.hover = this.pickRing(px);
       const bone = this.hover ? undefined : (this.pickJoint(px) ?? this.pickBody(px));
-      this.model?.setHover?.(bone);
+      this.setHoverBone(bone, px);
       this.opt.dom.style.cursor = this.hover || bone ? "pointer" : "";
       return;
     }
