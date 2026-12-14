@@ -1,0 +1,259 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { VRMUtils, type VRMHumanBoneName } from "@pixiv/three-vrm";
+import { defaultProfile } from "./muscles/profile";
+import {
+  defaultContext,
+  parseMusclesObject,
+  parsePoseJson,
+  parsePoseText,
+  serializePoseJson,
+  serializePoseText,
+  type Diagnostic,
+  type Pose,
+  type PoseContext,
+} from "./pose";
+import { applyPose, loadVrmFromFile, type LoadedModel } from "./vrm/model";
+import { MuscleGizmo } from "./gizmo/muscleGizmo";
+import { RootGizmo, type RootState } from "./gizmo/rootGizmo";
+import { MuscleSliders } from "./ui/muscleSliders";
+import { PRESETS } from "./ui/presets";
+import type { Quat, Vec3 } from "./muscles/math";
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const viewport = $("viewport");
+const dropHint = $("drop-hint");
+const modelInfo = $("model-info");
+const selectedInfo = $("selected-bone");
+const poseText = $<HTMLTextAreaElement>("pose-text");
+const poseJson = $<HTMLTextAreaElement>("pose-json");
+const diagList = $("diagnostics");
+
+// --- three.js scene ---
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+viewport.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x303236);
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 100);
+camera.position.set(0, 1.3, 3.2); // in front of the model (faces +Z)
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0, 1.0, 0);
+controls.update();
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.5));
+const dir = new THREE.DirectionalLight(0xffffff, 1.5);
+dir.position.set(1, 2, 3);
+scene.add(dir);
+scene.add(new THREE.GridHelper(4, 8, 0x666666, 0x444444));
+scene.add(new THREE.AxesHelper(0.3));
+
+function resize() {
+  const w = viewport.clientWidth, h = viewport.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / Math.max(1, h);
+  camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(viewport);
+resize();
+
+// --- state: a single Pose; every view is derived from it ---
+let model: LoadedModel | undefined;
+let pose: Pose = { profile: defaultProfile.id, muscles: {} };
+let activeTab: "text" | "json" = "text";
+
+function context(): PoseContext {
+  return model ? { profile: defaultProfile, limits: model.effective.limits } : defaultContext();
+}
+
+type Source = "text" | "json" | "gizmo" | "slider" | "load";
+
+/** Replace the pose and refresh every view except the one the change came from. */
+function setPose(next: Pose, source: Source, diagnostics: readonly Diagnostic[] = []) {
+  pose = next;
+  const ctx = context();
+  if (source !== "text") poseText.value = serializePoseText(pose, ctx);
+  if (source !== "json") poseJson.value = serializePoseJson(pose, ctx);
+  sliders.setValues(pose.muscles);
+  showDiagnostics([...(model?.diagnostics ?? []), ...diagnostics]);
+  if (model) applyPose(model, pose.muscles, pose.root);
+}
+
+function setMuscle(name: string, deg: number, source: Source) {
+  const muscles = { ...pose.muscles };
+  if (deg === 0) delete muscles[name];
+  else muscles[name] = deg;
+  setPose({ ...pose, muscles }, source);
+}
+
+function showDiagnostics(list: readonly Diagnostic[]) {
+  diagList.replaceChildren(
+    ...list.map((d) => {
+      const li = document.createElement("li");
+      li.className = d.severity;
+      li.textContent = `${d.severity === "error" ? "エラー" : "警告"} ${d.line !== undefined ? `L${d.line}: ` : ""}${d.message}`;
+      return li;
+    }),
+  );
+}
+
+// --- editors (text / JSON, synced both ways) ---
+poseText.addEventListener("input", () => {
+  const r = parsePoseText(poseText.value, context());
+  setPose(r.pose, "text", r.diagnostics);
+});
+poseJson.addEventListener("input", () => {
+  const r = parsePoseJson(poseJson.value, context());
+  setPose(r.pose, "json", r.diagnostics);
+});
+// Re-format the edited view when it loses focus, so it shows the clamped / normalized result.
+poseText.addEventListener("blur", () => (poseText.value = serializePoseText(pose, context())));
+poseJson.addEventListener("blur", () => {
+  const hasError = parsePoseJson(poseJson.value, context()).diagnostics.some((d) => d.severity === "error");
+  if (!hasError) poseJson.value = serializePoseJson(pose, context());
+});
+
+for (const btn of document.querySelectorAll<HTMLButtonElement>(".tabs [data-tab]")) {
+  btn.addEventListener("click", () => {
+    activeTab = btn.dataset.tab === "json" ? "json" : "text";
+    for (const b of document.querySelectorAll(".tabs [data-tab]")) b.classList.toggle("active", b === btn);
+    poseText.hidden = activeTab !== "text";
+    poseJson.hidden = activeTab !== "json";
+  });
+}
+
+$("copy").addEventListener("click", async () => {
+  const text = activeTab === "text" ? serializePoseText(pose, context()) : serializePoseJson(pose, context());
+  await navigator.clipboard.writeText(text);
+});
+
+$("paste").addEventListener("click", async () => {
+  let text: string;
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    showDiagnostics([{ severity: "error", message: "クリップボードを読めませんでした（ブラウザの許可を確認してください）" }]);
+    return;
+  }
+  const isJson = text.trimStart().startsWith("{");
+  const r = isJson ? parsePoseJson(text, context()) : parsePoseText(text, context());
+  setPose(r.pose, "load", r.diagnostics);
+});
+
+$("reset-root").addEventListener("click", () => {
+  setPose({ profile: pose.profile, muscles: pose.muscles }, "load");
+});
+
+// --- presets ---
+const presetBox = $("presets");
+function buildPresets() {
+  presetBox.replaceChildren();
+  const add = (name: string, apply: () => void) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = name;
+    b.addEventListener("click", apply);
+    presetBox.appendChild(b);
+  };
+  const keepRoot = (p: Pose): Pose => (pose.root ? { ...p, root: pose.root } : p);
+  for (const p of PRESETS) {
+    add(p.name, () => {
+      const r = parsePoseText(p.text, context());
+      setPose(keepRoot(r.pose), "load", r.diagnostics);
+    });
+  }
+  for (const p of model?.extension.poses ?? []) {
+    add(`${p.name}（モデル）`, () => {
+      const diag: Diagnostic[] = [];
+      const muscles = parseMusclesObject(p.muscles, context(), diag);
+      setPose(keepRoot({ profile: defaultProfile.id, muscles }), "load", diag);
+    });
+  }
+}
+
+// --- sliders ---
+const sliders = new MuscleSliders($("sliders"), (name, deg) => setMuscle(name, deg, "slider"));
+
+// --- gizmos (root first: its pointerdown runs before the muscle gizmo's joint picking) ---
+const currentRoot = (): RootState | undefined => {
+  const hips = model?.vrm.humanoid.getNormalizedBoneNode("hips");
+  if (!hips) return undefined;
+  const p = hips.getWorldPosition(new THREE.Vector3());
+  return {
+    position: pose.root?.position ?? ([p.x, p.y, p.z] as Vec3),
+    rotation: pose.root?.rotation ?? ([0, 0, 0, 1] as Quat),
+  };
+};
+const rootGizmo = new RootGizmo({
+  camera,
+  dom: viewport,
+  scene,
+  getRoot: currentRoot,
+  onChange: (root) => setPose({ ...pose, root: { position: root.position, rotation: root.rotation } }, "gizmo"),
+  onDragState: (dragging) => (controls.enabled = !dragging),
+});
+const gizmo = new MuscleGizmo({
+  camera,
+  dom: viewport,
+  scene,
+  getValues: () => pose.muscles,
+  onChange: (name, deg) => setMuscle(name, deg, "gizmo"),
+  onDragState: (dragging) => (controls.enabled = !dragging),
+  onSelect: (bone) => {
+    selectedInfo.textContent = bone
+      ? `選択中: ${bone}${bone === "hips" ? "（root: 移動・回転）" : ""}`
+      : "関節の点をクリックしてボーンを選択";
+    rootGizmo.setActive(bone === "hips");
+    sliders.focusBone(bone);
+  },
+});
+
+// --- drag & drop loading ---
+viewport.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  viewport.classList.add("dragover");
+});
+viewport.addEventListener("dragleave", () => viewport.classList.remove("dragover"));
+viewport.addEventListener("drop", async (e) => {
+  e.preventDefault();
+  viewport.classList.remove("dragover");
+  const file = e.dataTransfer?.files[0];
+  if (!file) return;
+  modelInfo.textContent = `読み込み中: ${file.name}`;
+  try {
+    const loaded = await loadVrmFromFile(file, defaultProfile);
+    if (model) {
+      scene.remove(model.vrm.scene);
+      VRMUtils.deepDispose(model.vrm.scene);
+    }
+    model = loaded;
+    const m = loaded;
+    scene.add(m.vrm.scene);
+    sliders.build(defaultProfile, m.effective.limits, (b) => !!m.vrm.humanoid.getNormalizedBoneNode(b as VRMHumanBoneName));
+    gizmo.setModel(m);
+    buildPresets();
+    dropHint.hidden = true;
+    modelInfo.textContent = `${file.name} — VRM ${m.vrm.meta.metaVersion === "1" ? "1.0" : "0.x"}、有効マッスル ${m.effective.limits.size} / ${defaultProfile.muscleNames.length}${m.extension.present ? "（拡張あり）" : ""}`;
+    // Start from the model's "rest" pose if it has one, else T-Pose. The root starts at the rest position.
+    const rest = m.extension.poses.find((p) => p.name === "rest");
+    const diag: Diagnostic[] = [];
+    setPose({ profile: defaultProfile.id, muscles: parseMusclesObject(rest?.muscles ?? {}, context(), diag) }, "load", diag);
+  } catch (err) {
+    modelInfo.textContent = `読み込み失敗: ${err instanceof Error ? err.message : String(err)}`;
+  }
+});
+
+// --- loop ---
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  model?.vrm.update(dt);
+  gizmo.update();
+  rootGizmo.update();
+  renderer.render(scene, camera);
+});
+
+sliders.build(defaultProfile, context().limits, () => true);
+buildPresets();
+setPose(pose, "load");
