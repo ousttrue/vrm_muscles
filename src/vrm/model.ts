@@ -8,16 +8,30 @@ import type { PoseRoot } from "../pose/pose";
 import type { Diagnostic } from "../pose/pose";
 import { readMuscleExtension, type MuscleExtension } from "./extension";
 
+/** A posable humanoid: a loaded VRM, or the built-in box man. */
 export interface LoadedModel {
-  vrm: VRM;
+  /** Short description for the UI. */
+  label: string;
+  /** Root object to add to the scene. */
+  scene: THREE.Object3D;
+  /**
+   * Normalized bone node: identity rotation = T-Pose, local axes aligned with the model frame.
+   * null if the model lacks the bone.
+   */
+  getBoneNode(bone: string): THREE.Object3D | null;
+  /** Per-frame update (VRM: transfer normalized -> raw bones, spring bones, ...). */
+  update(dt: number): void;
+  dispose(): void;
+  /** Set for VRM models. */
+  vrm?: VRM;
   extension: MuscleExtension;
   effective: EffectiveProfile;
   /**
-   * VRM 0.x model. Its scene is rotated 180° about Y so it faces +Z, and its normalized bones live in the
-   * model's own frame (facing -Z), so rotations / root are converted with quatTurnY180 / vecTurnY180.
+   * The bones' frame is turned 180° about Y relative to the spec frame (VRM 0.x, facing -Z). The scene is
+   * rotated so the model faces +Z, and rotations / root are converted with quatTurnY180 / vecTurnY180.
    * World-space code (gizmo) must use the bones' world matrices, which already include the scene rotation.
    */
-  vrm0: boolean;
+  turnedY180: boolean;
   /** Rest-pose local position of the normalized hips (used when a pose omits root.position). */
   restHipsPosition: THREE.Vector3;
   diagnostics: Diagnostic[];
@@ -64,25 +78,37 @@ export async function loadVrmFromUrl(url: string, profile: Profile): Promise<Loa
 
   const hips = vrm.humanoid.getNormalizedBoneNode("hips");
   const restHipsPosition = hips ? hips.position.clone() : new THREE.Vector3();
-  return { vrm, extension, effective, vrm0, restHipsPosition, diagnostics };
+  return {
+    label: `VRM ${vrm0 ? "0.x" : "1.0"}`,
+    scene: vrm.scene,
+    getBoneNode: (bone) => vrm.humanoid.getNormalizedBoneNode(bone as VRMHumanBoneName),
+    update: (dt) => vrm.update(dt),
+    dispose: () => VRMUtils.deepDispose(vrm.scene),
+    vrm,
+    extension,
+    effective,
+    turnedY180: vrm0,
+    restHipsPosition,
+    diagnostics,
+  };
 }
 
 /**
  * Write muscle values (degrees) and root to the normalized bones.
  * Disabled muscles and absent bones are treated as 0°.
- * Call vrm.update(delta) afterwards to transfer to the raw bones.
+ * Call model.update(delta) afterwards (VRM: transfers to the raw bones).
  */
 export function applyPose(model: LoadedModel, values: MuscleValues, root?: PoseRoot): void {
-  const { vrm, effective, vrm0 } = model;
+  const { effective, turnedY180: vrm0 } = model;
   const enabled = (name: string) => effective.limits.has(name);
   for (const b of effective.profile.bones) {
-    const node = vrm.humanoid.getNormalizedBoneNode(b.bone as VRMHumanBoneName);
+    const node = model.getBoneNode(b.bone);
     if (!node) continue;
     let q = boneRotation(b, values, enabled);
     if (vrm0) q = quatTurnY180(q);
     node.quaternion.set(q[0], q[1], q[2], q[3]);
   }
-  const hips = vrm.humanoid.getNormalizedBoneNode("hips");
+  const hips = model.getBoneNode("hips");
   if (hips) {
     // root.position is in world space; the normalized rig root sits under vrm.scene (rotated for VRM 0.x).
     const p = root?.position;

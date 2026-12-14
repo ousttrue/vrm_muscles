@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import type { VRMHumanBoneName } from "@pixiv/three-vrm";
 import { ringAxisInParent, type MuscleValues } from "../muscles/compose";
 import { DEG2RAD, quatFromAxisAngleRad, quatMul, quatRotate, RAD2DEG, vecTurnY180, wrapRad, type Quat, type Vec3 } from "../muscles/math";
 import type { BoneDef, MuscleDef } from "../muscles/profile";
@@ -141,12 +140,12 @@ export class MuscleGizmo {
   }
 
   private node(bone: string): THREE.Object3D | null {
-    return this.model?.vrm.humanoid.getNormalizedBoneNode(bone as VRMHumanBoneName) ?? null;
+    return this.model?.getBoneNode(bone) ?? null;
   }
 
   /** Spec frame (VRM 1.0 T-Pose, facing +Z) <-> the normalized bone's local frame. Self-inverse. */
   private toLocal(v: Vec3): Vec3 {
-    return this.model?.vrm0 ? vecTurnY180(v) : v;
+    return this.model?.turnedY180 ? vecTurnY180(v) : v;
   }
 
   private makeRing(muscle: MuscleDef, index: number): Ring {

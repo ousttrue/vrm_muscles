@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { VRMUtils, type VRMHumanBoneName } from "@pixiv/three-vrm";
 import { defaultProfile } from "./muscles/profile";
 import {
   defaultContext,
@@ -14,6 +13,7 @@ import {
   type PoseContext,
 } from "./pose";
 import { applyPose, loadVrmFromFile, type LoadedModel } from "./vrm/model";
+import { createBoxman } from "./vrm/boxman";
 import { MuscleGizmo } from "./gizmo/muscleGizmo";
 import { RootGizmo, type RootState } from "./gizmo/rootGizmo";
 import { MuscleSliders } from "./ui/muscleSliders";
@@ -179,7 +179,7 @@ const sliders = new MuscleSliders($("sliders"), (name, deg) => setMuscle(name, d
 
 // --- gizmos (root first: its pointerdown runs before the muscle gizmo's joint picking) ---
 const currentRoot = (): RootState | undefined => {
-  const hips = model?.vrm.humanoid.getNormalizedBoneNode("hips");
+  const hips = model?.getBoneNode("hips");
   if (!hips) return undefined;
   const p = hips.getWorldPosition(new THREE.Vector3());
   return {
@@ -225,20 +225,10 @@ viewport.addEventListener("drop", async (e) => {
   modelInfo.textContent = `読み込み中: ${file.name}`;
   try {
     const loaded = await loadVrmFromFile(file, defaultProfile);
-    if (model) {
-      scene.remove(model.vrm.scene);
-      VRMUtils.deepDispose(model.vrm.scene);
-    }
-    model = loaded;
-    const m = loaded;
-    scene.add(m.vrm.scene);
-    sliders.build(defaultProfile, m.effective.limits, (b) => !!m.vrm.humanoid.getNormalizedBoneNode(b as VRMHumanBoneName));
-    gizmo.setModel(m);
-    buildPresets();
+    setModel(loaded, file.name);
     dropHint.hidden = true;
-    modelInfo.textContent = `${file.name} — VRM ${m.vrm.meta.metaVersion === "1" ? "1.0" : "0.x"}、有効マッスル ${m.effective.limits.size} / ${defaultProfile.muscleNames.length}${m.extension.present ? "（拡張あり）" : ""}`;
     // Start from the model's "rest" pose if it has one, else T-Pose. The root starts at the rest position.
-    const rest = m.extension.poses.find((p) => p.name === "rest");
+    const rest = loaded.extension.poses.find((p) => p.name === "rest");
     const diag: Diagnostic[] = [];
     setPose({ profile: defaultProfile.id, muscles: parseMusclesObject(rest?.muscles ?? {}, context(), diag) }, "load", diag);
   } catch (err) {
@@ -250,12 +240,27 @@ viewport.addEventListener("drop", async (e) => {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = clock.getDelta();
-  model?.vrm.update(dt);
+  model?.update(dt);
   gizmo.update();
   rootGizmo.update();
   renderer.render(scene, camera);
 });
 
-sliders.build(defaultProfile, context().limits, () => true);
-buildPresets();
+/** Swap the displayed model (box man or VRM) and rebuild the model-dependent UI. */
+function setModel(next: LoadedModel, name: string) {
+  if (model) {
+    scene.remove(model.scene);
+    model.dispose();
+  }
+  model = next;
+  const m = next;
+  scene.add(m.scene);
+  sliders.build(defaultProfile, m.effective.limits, (b) => !!m.getBoneNode(b));
+  gizmo.setModel(m);
+  buildPresets();
+  modelInfo.textContent = `${name} — ${m.label}、有効マッスル ${m.effective.limits.size} / ${defaultProfile.muscleNames.length}${m.extension.present ? "（拡張あり）" : ""}`;
+}
+
+// Show the box man until a VRM is dropped.
+setModel(createBoxman(defaultProfile), "（VRM をドロップすると置き換え）");
 setPose(pose, "load");
