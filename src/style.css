@@ -35,9 +35,18 @@ button:hover { background: #474b53; }
 /* half-width columns: name + degrees on top, slider below */
 .paired .muscle-row { grid-template-columns: 1fr 52px 10px; grid-template-areas: "name deg unit" "slider slider slider"; row-gap: 0; padding-left: 4px; }
 .muscle-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.muscle-slider { grid-area: slider; width: 100%; min-width: 0; margin: 0; }
+.muscle-range { grid-area: slider; display: flex; align-items: center; gap: 3px; min-width: 0; }
+.muscle-slider { flex: 1; width: 100%; min-width: 0; margin: 0; }
+.muscle-limit { font-size: 9px; color: #888; min-width: 2.6em; text-align: center; }
 .muscle-deg { grid-area: deg; width: 100%; background: #1e1f22; color: #ddd; border: 1px solid #444; font-size: 12px; }
 .muscle-unit { grid-area: unit; }
 .muscle-row.disabled { opacity: 0.4; }
 .muscle-row.nonzero .muscle-name { color: #9fd0ff; }
 #sliders { display: flex; flex-direction: column; gap: 6px; }
+/* left = cool, right = warm (same as the box man) */
+.muscle-group.side-left { border-color: #87cefa66; background: #87cefa0f; }
+.muscle-group.side-left > summary { color: #87cefa; }
+.muscle-group.side-right { border-color: #ffb6c166; background: #ffb6c10f; }
+.muscle-group.side-right > summary { color: #ffb6c1; }
+.muscle-group.side-center { border-color: #98fb9866; background: #98fb980f; }
+.muscle-group.side-center > summary { color: #98fb98; }

@@ -30,11 +30,11 @@ const THUMB_DIR: V3 = [Math.SQRT1_2, 0, Math.SQRT1_2];
 const THUMB_SEGMENTS = [0.03, 0.03, 0.025];
 const FINGERS = ["Thumb", "Index", "Middle", "Ring", "Little"];
 
-/** Linear RGB by side, then the face parts and joints. */
+/** Linear RGB triples, or sRGB hex strings. By side, then the face parts and joints. */
 const COLORS = {
-  center: [0.85, 0.35, 0.06],
-  left: [0.18, 0.01, 0.01], // +X: dark red
-  right: [0.2, 0.17, 0.17], // -X: nearly gray
+  center: "#98fb98", // trunk: pale green, same as the slider group
+  left: "#87cefa", // +X: cool (light sky blue), same as the slider groups
+  right: "#ffb6c1", // -X: warm (light pink)
   mouth: [0.1, 0.1, 0.12],
   eyeWhite: [0.95, 0.95, 0.95],
   iris: [0.03, 0.03, 0.05],
@@ -217,9 +217,10 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
   scene.name = "boxman";
   const geoms: THREE.BufferGeometry[] = [];
   const mats: THREE.Material[] = [];
-  const material = (rgb: readonly number[]) => {
+  const material = (c: string | readonly number[]) => {
     const m = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0 });
-    m.color.setRGB(rgb[0]!, rgb[1]!, rgb[2]!, THREE.LinearSRGBColorSpace);
+    if (typeof c === "string") m.color.set(c); // sRGB hex
+    else m.color.setRGB(c[0]!, c[1]!, c[2]!, THREE.LinearSRGBColorSpace);
     mats.push(m);
     return m;
   };

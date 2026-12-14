@@ -44,9 +44,9 @@ export class MuscleSliders {
     this.rows.clear();
     this.boneUi.clear();
 
-    const group = (label: string, bones: readonly BoneDef[], paired: boolean): HTMLDetailsElement => {
+    const group = (label: string, bones: readonly BoneDef[], side?: "left" | "right"): HTMLDetailsElement => {
       const det = document.createElement("details");
-      det.className = "muscle-group" + (paired ? " paired" : "");
+      det.className = "muscle-group" + (side ? ` paired side-${side}` : "");
       const sum = document.createElement("summary");
       sum.textContent = label;
       det.appendChild(sum);
@@ -56,12 +56,14 @@ export class MuscleSliders {
     const by = (region: Region, side?: "left" | "right") =>
       profile.bones.filter((b) => boneRegion(b.bone) === region && (side === undefined || b.side === side));
 
-    this.container.appendChild(group(REGION_LABEL.trunk, by("trunk"), false));
+    const trunk = group(REGION_LABEL.trunk, by("trunk"));
+    trunk.classList.add("side-center");
+    this.container.appendChild(trunk);
     for (const region of ["arm", "fingers", "leg"] as const) {
       const pair = document.createElement("div");
       pair.className = "group-pair";
       for (const side of ["left", "right"] as const) {
-        pair.appendChild(group(`${SIDE_LABEL[side]}${REGION_LABEL[region]}`, by(region, side), true));
+        pair.appendChild(group(`${SIDE_LABEL[side]}${REGION_LABEL[region]}`, by(region, side), side));
       }
       this.container.appendChild(pair);
     }
@@ -101,6 +103,9 @@ export class MuscleSliders {
       if (limit) {
         number.min = String(limit.minDeg);
         number.max = String(limit.maxDeg);
+        // a side that cannot move is not shown: min 0 -> 0..1 (starts at the left), max 0 -> -1..0
+        slider.min = limit.minDeg === 0 ? "0" : "-1";
+        slider.max = limit.maxDeg === 0 ? "0" : "1";
       } else {
         slider.disabled = number.disabled = true;
         row.classList.add("disabled");
@@ -108,7 +113,17 @@ export class MuscleSliders {
       const unit = document.createElement("span");
       unit.className = "muscle-unit";
       unit.textContent = "°";
-      row.append(label, slider, number, unit);
+      // the range in small text on both sides of the slider
+      const range = document.createElement("div");
+      range.className = "muscle-range";
+      const lo = document.createElement("span");
+      lo.className = "muscle-limit";
+      const hi = document.createElement("span");
+      hi.className = "muscle-limit";
+      lo.textContent = limit ? String(limit.minDeg) : "";
+      hi.textContent = limit ? String(limit.maxDeg) : "";
+      range.append(lo, slider, hi);
+      row.append(label, range, number, unit);
       det.appendChild(row);
 
       slider.addEventListener("input", () => {
