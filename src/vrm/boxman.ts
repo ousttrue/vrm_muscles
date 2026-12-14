@@ -33,9 +33,10 @@ const FINGERS = ["Thumb", "Index", "Middle", "Ring", "Little"];
 
 /** Linear RGB triples, or sRGB hex strings. By side, then the face parts and joints. */
 const COLORS = {
-  center: "#98fb98", // trunk: pale green, same as the slider group
-  left: "#87cefa", // +X: cool (light sky blue), same as the slider groups
-  right: "#ffb6c1", // -X: warm (light pink)
+  // the slider group colors (#98fb98 / #87cefa / #ffb6c1) with saturation x0.45 (same hue and lightness)
+  center: "#b3e0b3", // trunk: green
+  left: "#a7c7da", // +X: cool (blue)
+  right: "#ebcacf", // -X: warm (pink)
   mouth: [0.1, 0.1, 0.12],
   eyeWhite: [0.95, 0.95, 0.95],
   iris: [0.03, 0.03, 0.05],
