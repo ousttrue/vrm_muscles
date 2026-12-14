@@ -172,7 +172,7 @@ both.UpperArm abduction=-70
 
 ## GitHub Pages へのデプロイ
 
-- GitHub Actions で `main` への push 時にビルドし、Pages にデプロイする（Settings → Pages → Source を "GitHub Actions" にする）。
+- GitHub Actions で `master` への push 時にビルドし、Pages にデプロイする（Settings → Pages → Source を "GitHub Actions" にする）。
 - `vite.config.ts` の `base` はリポジトリ名に合わせて `/<repo>/` にする。ハードコードせず、環境変数から渡せるようにしておく。
 - アセットのパスは `import.meta.env.BASE_URL` 基準で組み立てる。ルート相対パス（`/foo.png`）を書かない。
 - 使う Actions は GitHub 公式（actions/checkout, actions/setup-node, actions/upload-pages-artifact, actions/deploy-pages）に限り、
