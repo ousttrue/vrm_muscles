@@ -39,6 +39,8 @@ scene.background = new THREE.Color(0x303236);
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 100);
 camera.position.set(0, 1.3, 3.2); // in front of the model (faces +Z)
 const controls = new OrbitControls(camera, renderer.domElement);
+// Left button is reserved for the gizmos; middle = pan, right = rotate, wheel = zoom.
+controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
 controls.target.set(0, 1.0, 0);
 controls.update();
 
