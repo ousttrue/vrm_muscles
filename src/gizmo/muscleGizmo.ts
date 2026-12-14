@@ -14,8 +14,8 @@ const BAND_W = 0.08;
 const BAND_H = 0.025;
 const ARC_W = 0.11;
 const ARC_H = 0.04;
-const SECTOR_OPACITY = 0.12;
-const SECTOR_OPACITY_ACTIVE = 0.25;
+/** Range sector opacity; the sector is shown only while its ring is hovered or dragged. */
+const SECTOR_OPACITY = 0.25;
 
 /**
  * A band along the unit circle in the XY plane from angle a0 to a1 with a rectangular cross-section
@@ -82,6 +82,8 @@ interface Ring {
   arc: THREE.Mesh;
   sector: THREE.Mesh;
   handle: THREE.Mesh;
+  /** Line from the ring center to the handle, shown while dragging. */
+  spoke: THREE.Line;
   label: HTMLDivElement;
   color: number;
   /** Updated every frame. */
@@ -167,7 +169,7 @@ export class MuscleGizmo {
     for (const r of this.rings) {
       this.root.remove(r.group);
       r.group.traverse((o) => {
-        if (o instanceof THREE.Mesh) {
+        if (o instanceof THREE.Mesh || o instanceof THREE.Line) {
           o.geometry.dispose();
           (o.material as THREE.Material).dispose();
         }
@@ -245,13 +247,20 @@ export class MuscleGizmo {
     }
     handle.renderOrder = 1001; // nothing depth-tests: draw the handle last so it stays visible
     group.add(handle);
+    const spoke = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 0, 0)]),
+      new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true }), // same color as the handle
+    );
+    spoke.renderOrder = 1001;
+    spoke.visible = false;
+    group.add(spoke);
     this.root.add(group);
 
     const label = document.createElement("div");
     label.className = "gizmo-label";
     label.style.borderColor = `#${color.toString(16).padStart(6, "0")}`;
     this.labelLayer.appendChild(label);
-    return { muscle, index, group, full, arc, sector, handle, label, color, axisWorld: new THREE.Vector3(), refWorld: new THREE.Vector3(), radius: 0.1 };
+    return { muscle, index, group, full, arc, sector, handle, spoke, label, color, axisWorld: new THREE.Vector3(), refWorld: new THREE.Vector3(), radius: 0.1 };
   }
 
   /** Direction the bone points to in the spec frame (T-Pose). */
@@ -326,8 +335,10 @@ export class MuscleGizmo {
       const deg = values[ring.muscle.name] ?? 0;
       const ha = deg * DEG2RAD;
       ring.handle.position.set(Math.cos(ha), Math.sin(ha), 0);
+      ring.spoke.rotation.z = ha; // center -> handle
+      ring.spoke.visible = this.drag?.ring === ring;
       const active = this.drag?.ring === ring || this.hover === ring;
-      (ring.sector.material as THREE.MeshBasicMaterial).opacity = active ? SECTOR_OPACITY_ACTIVE : SECTOR_OPACITY;
+      ring.sector.visible = active; // range sector only for the hovered / dragged ring
       const arcMat = ring.arc.material as THREE.MeshLambertMaterial;
       arcMat.color.set(active ? 0xffffff : ring.color);
       arcMat.emissive.set(active ? 0x999999 : new THREE.Color(ring.color).multiplyScalar(0.55));
@@ -339,7 +350,8 @@ export class MuscleGizmo {
       ring.label.textContent = `${ring.muscle.name} ${formatDeg(deg)}°`;
       ring.label.style.transform = `translate(${s.x + 10}px, ${s.y - 8}px)`;
       ring.label.classList.toggle("active", active);
-      ring.label.hidden = !!this.drag; // labels would cover the ring while dragging
+      // while dragging, show only the dragged ring's label (the others would cover the ring)
+      ring.label.hidden = !!this.drag && this.drag.ring !== ring;
     }
   }
 
