@@ -6,6 +6,9 @@ import { boneRotation, type MuscleValues } from "../muscles/compose";
 import { quatTurnY180, vecTurnY180, type Quat, type Vec3 } from "../muscles/math";
 import { buildVrma, type VrmaBone } from "./vrma";
 import { createPickBoxes } from "./pickBoxes";
+import { readVrmaFirstFrame } from "./vrmaImport";
+import { decomposeBone } from "../muscles/decompose";
+import { assignMuscle, type PoseContext } from "../pose/pose";
 import type { PoseRoot } from "../pose/pose";
 import type { Diagnostic } from "../pose/pose";
 import { readMuscleExtension, type MuscleExtension } from "./extension";
@@ -192,4 +195,37 @@ export function exportVrma(model: LoadedModel, values: MuscleValues, root?: Pose
   rotations.set("hips", root?.rotation ?? [0, 0, 0, 1]);
   const skeleton = vrmaSkeleton(model);
   return buildVrma(skeleton, { rotations, hipsTranslation: root?.position ?? skeleton[0]!.translation });
+}
+
+/**
+ * Pose (muscles + root) from the first frame of a .vrma, for this model:
+ * bone rotations are decomposed into muscles (nearest to `prev`), clamped to the model's limits;
+ * the hips position is scaled by the ratio of the hips heights (as three-vrm does).
+ */
+export function poseFromVrma(model: LoadedModel, buf: ArrayBuffer, prev: MuscleValues = {}): { muscles: Record<string, number>; root: PoseRoot; diagnostics: Diagnostic[] } {
+  const frame = readVrmaFirstFrame(buf);
+  const diagnostics: Diagnostic[] = frame.warnings.map((message) => ({ severity: "warning", message }));
+  const ctx: PoseContext = { profile: model.effective.profile, limits: model.effective.limits };
+  const muscles: Record<string, number> = {};
+  for (const b of model.effective.profile.bones) {
+    const q = frame.rotations.get(b.bone);
+    if (!q || !model.getBoneNode(b.bone)) continue;
+    const res = decomposeBone(b, q, prev);
+    if (res.residualDeg > 1) {
+      diagnostics.push({ severity: "warning", message: `${b.bone}: ${res.residualDeg.toFixed(1)}° of rotation cannot be represented by its muscles and was dropped` });
+    }
+    for (const [name, deg] of Object.entries(res.values)) {
+      if (!model.effective.limits.has(name)) continue; // disabled: always 0°
+      const rounded = Math.round(deg * 1000) / 1000;
+      if (rounded !== 0) assignMuscle(ctx, muscles, name, rounded, diagnostics);
+    }
+  }
+  const root: PoseRoot = {};
+  const hipsRot = frame.rotations.get("hips");
+  if (hipsRot) root.rotation = hipsRot;
+  if (frame.hipsPosition) {
+    const scale = frame.restHipsY > 1e-6 ? model.restHipsPosition.y / frame.restHipsY : 1;
+    root.position = [frame.hipsPosition[0] * scale, frame.hipsPosition[1] * scale, frame.hipsPosition[2] * scale];
+  }
+  return { muscles, root, diagnostics };
 }

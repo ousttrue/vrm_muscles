@@ -12,7 +12,8 @@ import {
   type Pose,
   type PoseContext,
 } from "./pose";
-import { applyPose, exportVrma, loadVrmFromFile, type LoadedModel } from "./vrm/model";
+import { applyPose, exportVrma, loadVrmFromFile, poseFromVrma, type LoadedModel } from "./vrm/model";
+import { isVrma } from "./vrm/vrmaImport";
 import { createBoxman } from "./vrm/boxman";
 import { MuscleGizmo } from "./gizmo/muscleGizmo";
 import { RootGizmo, type RootState } from "./gizmo/rootGizmo";
@@ -238,6 +239,18 @@ viewport.addEventListener("drop", async (e) => {
   viewport.classList.remove("dragover");
   const file = e.dataTransfer?.files[0];
   if (!file) return;
+  // A .vrma sets the pose to its first frame; anything else is loaded as a VRM.
+  const buf = await file.arrayBuffer();
+  if (isVrma(buf)) {
+    if (!model) return;
+    try {
+      const r = poseFromVrma(model, buf, pose.muscles);
+      setPose({ profile: defaultProfile.id, muscles: r.muscles, root: r.root }, "load", r.diagnostics);
+    } catch (err) {
+      showDiagnostics([{ severity: "error", message: `VRMA 読み込み失敗: ${err instanceof Error ? err.message : String(err)}` }]);
+    }
+    return;
+  }
   modelInfo.textContent = `読み込み中: ${file.name}`;
   try {
     const loaded = await loadVrmFromFile(file, defaultProfile);
