@@ -15,7 +15,7 @@ body { display: flex; }
 .gizmo-label { position: absolute; left: 0; top: 0; padding: 1px 5px; border-left: 3px solid; background: rgba(20, 20, 24, 0.75); font-family: ui-monospace, Consolas, monospace; font-size: 11px; white-space: nowrap; }
 .gizmo-label.active { background: rgba(60, 60, 70, 0.9); color: #fff; }
 #selected-bone { color: #aaa; }
-#panel { width: 400px; }
+#panel { width: 440px; }
 #panel h2 { font-size: 12px; margin: 4px 0; color: #aaa; font-weight: normal; }
 #panel section { display: flex; flex-direction: column; gap: 6px; }
 button { background: #3a3d44; color: #ddd; border: 1px solid #555; border-radius: 3px; padding: 3px 8px; font-size: 12px; cursor: pointer; }
@@ -25,12 +25,19 @@ button:hover { background: #474b53; }
 .tabs .spacer { flex: 1; }
 .tabs [data-tab].active { background: #5a6fa8; border-color: #6a80c0; }
 #pose-json { width: 100%; min-height: 240px; resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: 12px; background: #1e1f22; color: #ddd; border: 1px solid #444; padding: 6px; }
-.bone-group { border-bottom: 1px solid #383a40; }
-.bone-group summary { cursor: pointer; padding: 2px 0; font-family: ui-monospace, Consolas, monospace; }
-.bone-group.selected summary { color: #ffd866; }
-.bone-group.absent summary { color: #777; }
-.muscle-row { display: grid; grid-template-columns: 96px 1fr 64px 10px; gap: 6px; align-items: center; padding: 1px 0 1px 12px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.muscle-group { border: 1px solid #383a40; border-radius: 4px; padding: 2px 6px 4px; min-width: 0; }
+.muscle-group > summary { cursor: pointer; padding: 2px 0; font-weight: bold; }
+.group-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-items: start; }
+.bone-heading { margin-top: 4px; font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #aaa; border-bottom: 1px solid #383a40; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bone-heading.selected { color: #ffd866; }
+.bone-heading.absent { color: #666; }
+.muscle-row { display: grid; grid-template-columns: 96px 1fr 58px 10px; grid-template-areas: "name slider deg unit"; gap: 6px; align-items: center; padding: 1px 0 1px 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+/* half-width columns: name + degrees on top, slider below */
+.paired .muscle-row { grid-template-columns: 1fr 52px 10px; grid-template-areas: "name deg unit" "slider slider slider"; row-gap: 0; padding-left: 4px; }
+.muscle-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.muscle-slider { grid-area: slider; width: 100%; min-width: 0; margin: 0; }
+.muscle-deg { grid-area: deg; width: 100%; background: #1e1f22; color: #ddd; border: 1px solid #444; font-size: 12px; }
+.muscle-unit { grid-area: unit; }
 .muscle-row.disabled { opacity: 0.4; }
 .muscle-row.nonzero .muscle-name { color: #9fd0ff; }
-.muscle-row input[type="number"] { width: 64px; background: #1e1f22; color: #ddd; border: 1px solid #444; font-size: 12px; }
-.muscle-row input[type="range"] { width: 100%; }
+#sliders { display: flex; flex-direction: column; gap: 6px; }
