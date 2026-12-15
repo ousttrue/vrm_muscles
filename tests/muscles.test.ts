@@ -14,6 +14,7 @@ import {
   poseRotations,
   quatAngleRad,
   quatApproxEqual,
+  quatConjugate,
   quatFromAxisAngleRad,
   quatMirrorX,
   quatMul,
@@ -316,6 +317,35 @@ describe("quaternion -> muscles", () => {
     const knee = bone("leftIndexDistal");
     const res1 = decomposeBone(knee, quatMul(quatFromAxisAngleRad([0, 0, -1], 30 * DEG2RAD), quatFromAxisAngleRad([0, 1, 0], 10 * DEG2RAD)));
     expect(res1.residualDeg).toBeGreaterThan(5);
+  });
+
+  it("represents a 2-DoF rotation exactly at a 90° inner angle", () => {
+    // finger curled 90°: a twist about the finger (+X) is then a rotation about the spread axis,
+    // so spread 5° + twist 20° is spread -15° with nothing dropped
+    const b = bone("leftRingProximal");
+    const q = quatMul(boneRotation(b, { "leftRingProximal.spread": 5, "leftRingProximal.curl": 90 }), quatFromAxisAngleRad([1, 0, 0], 20 * DEG2RAD));
+    const res = decomposeBone(b, q);
+    expect(res.residualDeg).toBeLessThan(1e-6);
+    expect(res.values["leftRingProximal.spread"]).toBeCloseTo(-15, 6);
+    expect(res.values["leftRingProximal.curl"]).toBeCloseTo(90, 6);
+  });
+
+  it("finds the closest 2-DoF rotation (no grid point is closer)", () => {
+    const r = rng(7);
+    const resid = (b: BoneDef, v: MuscleValues, q: Quat) => quatAngleRad(quatMul(quatConjugate(boneRotation(b, v)), q)) / DEG2RAD;
+    for (const name of ["leftRingProximal", "leftLowerArm", "leftHand", "leftFoot", "leftThumbMetacarpal"]) {
+      const b = bone(name);
+      const [n1, n2] = b.muscles.map((m) => m.name) as [string, string];
+      for (let i = 0; i < 5; i++) {
+        const axis = [r() - 0.5, r() - 0.5, r() - 0.5] as Vec3;
+        const q = quatFromAxisAngleRad(scale(axis, 1 / length(axis)), r() * Math.PI);
+        const res = decomposeBone(b, q);
+        expect(resid(b, res.values, q)).toBeCloseTo(res.residualDeg, 6);
+        let best = Infinity;
+        for (let a = -180; a < 180; a += 4) for (let c = -180; c < 180; c += 4) best = Math.min(best, resid(b, { [n1]: a, [n2]: c }, q));
+        expect(res.residualDeg).toBeLessThanOrEqual(best + 1e-6);
+      }
+    }
   });
 
   it("reconstructs the rotation at the upperArm flexion ±90° gimbal lock, keeping θ1 from prev", () => {
