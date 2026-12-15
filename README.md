@@ -7,14 +7,29 @@ glTF 拡張 `SYNKAI_humanoid_muscles`（Draft 0.1）を実際に触って検証�
 VRM のポーズを「マッスル」（1 ボーン × 1 軸の回転角、度数）で表します。全マッスル 0° が VRM 1.0 の T-Pose です。
 仕様書は [`docs/SYNKAI_humanoid_muscles.md`](docs/SYNKAI_humanoid_muscles.md) を参照してください。
 
-## lowerarm_twist ボーンが必要なのでは
+## lowerarm_twist
 
-新ボーン lowerarm_twist が必要なのではないかということで検証用に CLAUDE で作成してみました。
+前腕のねじりを受け持つ新しいボーン `lowerarm_twist` が必要ではないか、という問題意識から、検証用に Claude で作成しました。
 
-当初 VRM-1.1 で humanoid bone を追加できないかと考えていたのだけど、
-VRMC_humanoid_lowerarm_twist などと追加拡張で定義し、
-既存の `VRMC_node_constraint-1.0` でエミュレーションする方法を案内するとよいのではないか。
-エミュレーションする手法は複数あるかもしれない。
+### 問題
+
+現在の VRM Humanoid では、前腕をねじる（twist）動きは lowerArm か hand のどちらかの roll で表すしかありません。
+実際の前腕には橈骨と尺骨の 2 本の骨があり、前腕をねじると橈骨が尺骨のまわりを回るため、ねじれは肘から手首にかけて分散します。
+そのため、ボーン 1 本でねじると次のような破綻が起きます。
+
+- lowerArm で twist すると、ねじれが肘に集中し、肘がねじ切れたように見える
+- hand で twist すると、ねじれが手首に集中し、手首がねじ切れたように見える
+
+肌が連続しているだけならあまり気になりませんが、衣装（袖の模様や縫い目など）によっては破綻が目立ちます。
+
+### 方針
+
+これを避けるために、constraint で別のボーンへ twist を分散させたいという需要があるようです。
+そこで根本的な解決として `lowerarm_twist` ボーンを定義し、後方互換のために constraint による代替方法を明示します。
+
+当初は VRM 1.1 で humanoid bone を追加できないかと考えていました。
+しかし今は、`VRMC_humanoid_lowerarm_twist` のような追加拡張として定義し、その中で `VRMC_node_constraint-1.0` による代替方法を案内する形にしたいと考えています。
+代替となる constraint の具体的な組み方は、複数ありうるかもしれません。
 
 ## できること
 
