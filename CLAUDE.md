@@ -63,8 +63,8 @@ GitHub Pages に静的サイトとしてホストする（サーバー処理な�
 | leftHand | 1/2 | flexion / deviation | -Z / -Y | -70/-30 | 80/20 |
 | left{Index,Middle}Proximal | 1/2 | spread / curl | -Y / -Z | -20/-20 | 20/90 |
 | left{Ring,Little}Proximal | 1/2 | spread / curl | +Y / -Z | -20/-20 | 20/90 |
-| left{Index..Little}Intermediate | 1 | curl | -Z | 0 | 100 |
-| left{Index..Little}Distal | 1 | curl | -Z | 0 | 80 |
+| left{Index..Little}Intermediate | 1 | curl | -Z | -10 | 100 |
+| left{Index..Little}Distal | 1 | curl | -Z | -20 | 80 |
 | leftThumbMetacarpal | 1/2 | spread / curl | -Y / t | -20/-20 | 40/50 |
 | leftThumbProximal | 1 | curl | t | -10 | 60 |
 | leftThumbDistal | 1 | curl | t | -10 | 80 |
