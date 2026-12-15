@@ -61,10 +61,11 @@ GitHub Pages に静的サイトとしてホストする（サーバー処理な�
 | leftUpperArm | 1/2/3 | abduction / flexion / twist | +Z / -Y / +X | -85/-60/-90 | 90/135/90 |
 | leftLowerArm | 1/2 | flexion / twist | -Y / +X | 0/-90 | 150/90 |
 | leftHand | 1/2 | flexion / deviation | -Z / -Y | -70/-30 | 80/20 |
-| left{Index,Middle}Proximal | 1/2 | spread / curl | -Y / -Z | -20/-20 | 20/90 |
-| left{Ring,Little}Proximal | 1/2 | spread / curl | +Y / -Z | -20/-20 | 20/90 |
-| left{Index..Little}Intermediate | 1 | curl | -Z | -10 | 100 |
-| left{Index..Little}Distal | 1 | curl | -Z | -20 | 80 |
+| left{Index,Middle}Proximal | 1/2 | spread / curl | -Y / -Z | -20/-30 | 20/90 |
+| leftRingProximal | 1/2 | spread / curl | +Y / -Z | -20/-30 | 20/90 |
+| leftLittleProximal | 1/2 | spread / curl | +Y / -Z | -20/-30 | 35/90 |
+| left{Index..Little}Intermediate | 1 | curl | -Z | -10 | 110 |
+| left{Index..Little}Distal | 1 | curl | -Z | -20 | 90 |
 | leftThumbMetacarpal | 1/2 | spread / curl | -Y / t | -20/-20 | 40/50 |
 | leftThumbProximal | 1 | curl | t | -10 | 60 |
 | leftThumbDistal | 1 | curl | t | -10 | 80 |

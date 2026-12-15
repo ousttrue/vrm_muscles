@@ -81,10 +81,10 @@ describe("VRMA import (first frame)", () => {
       f32.set(q, json.bufferViews[acc.bufferView].byteOffset / 4);
     };
     set("leftLowerArm", quatFromAxisAngleRad([0, 0, 1], 20 * DEG2RAD)); // about Z: not a lowerArm muscle
-    set("leftIndexDistal", quatFromAxisAngleRad([0, 0, -1], 120 * DEG2RAD)); // beyond max 80
+    set("leftIndexDistal", quatFromAxisAngleRad([0, 0, -1], 120 * DEG2RAD)); // beyond max 90
     const r = poseFromVrma(m, packGlb(json, new Uint8Array(f32.buffer)));
     expect(r.diagnostics.some((d) => d.message.includes("leftLowerArm") && d.message.includes("20.0°"))).toBe(true);
-    expect(r.muscles["leftIndexDistal.curl"]).toBe(80);
+    expect(r.muscles["leftIndexDistal.curl"]).toBe(90);
     expect(r.diagnostics.some((d) => d.message.includes("leftIndexDistal.curl"))).toBe(true);
   });
 });

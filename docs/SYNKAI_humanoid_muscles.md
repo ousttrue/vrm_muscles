@@ -82,10 +82,11 @@ q_b = Q(a_1, \theta_1) \, Q(a_2, \theta_2) \, Q(a_3, \theta_3), \qquad Q(a, \the
 | leftHand | 1 | flexion | −Z | 掌側へ曲げる | −70 | 80 |
 | leftHand | 2 | deviation | −Y | 親指側へ倒す | −30 | 20 |
 | left{Index, Middle}Proximal | 1 | spread | −Y | 中指から離れる（Middle は親指側へ） | −20 | 20 |
-| left{Ring, Little}Proximal | 1 | spread | +Y | 中指から離れる | −20 | 20 |
-| left{Index, Middle, Ring, Little}Proximal | 2 | curl | −Z | 掌側へ曲げる | −20 | 90 |
-| left{Index, Middle, Ring, Little}Intermediate | 1 | curl | −Z | 掌側へ曲げる | −10 | 100 |
-| left{Index, Middle, Ring, Little}Distal | 1 | curl | −Z | 掌側へ曲げる | −20 | 80 |
+| leftRingProximal | 1 | spread | +Y | 中指から離れる | −20 | 20 |
+| leftLittleProximal | 1 | spread | +Y | 中指から離れる | −20 | 35 |
+| left{Index, Middle, Ring, Little}Proximal | 2 | curl | −Z | 掌側へ曲げる | −30 | 90 |
+| left{Index, Middle, Ring, Little}Intermediate | 1 | curl | −Z | 掌側へ曲げる | −10 | 110 |
+| left{Index, Middle, Ring, Little}Distal | 1 | curl | −Z | 掌側へ曲げる | −20 | 90 |
 | leftThumbMetacarpal | 1 | spread | −Y | 人差し指から離れる | −20 | 40 |
 | leftThumbMetacarpal | 2 | curl | (√½, 0, −√½) | 掌側へ曲げる | −20 | 50 |
 | leftThumbProximal | 1 | curl | (√½, 0, −√½) | 掌側へ曲げる | −10 | 60 |
