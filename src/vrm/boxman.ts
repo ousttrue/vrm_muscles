@@ -34,7 +34,7 @@ const FINGERS = ["Thumb", "Index", "Middle", "Ring", "Little"];
 /** Linear RGB triples, or sRGB hex strings. By side, then the face parts and joints. */
 const COLORS = {
   // the slider group colors (#98fb98 / #87cefa / #ffb6c1) with saturation x0.45 (same hue and lightness)
-  center: "#b3e0b3", // trunk and every 3-DOF bone (ball joint): green
+  center: "#b3e0b3", // trunk: green
   left: "#a7c7da", // +X: cool (blue)
   right: "#ebcacf", // -X: warm (pink)
   mouth: [0.1, 0.1, 0.12],
@@ -264,13 +264,13 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
    * the inner one moves with the bone (so both always lie on the actual rotation axes).
    * An axis along the bone (twist) is shown as a collar around the box instead of a buried cylinder.
    */
-  const enabledMuscles = (bone: string) => (profile.boneMap.get(bone)?.muscles ?? []).filter((m) => effective.limits.has(m.name));
   const addJoint = (bone: string, node: THREE.Object3D, parentNode: THREE.Object3D | undefined, along: V3, half: number, r: number) => {
-    const muscles = enabledMuscles(bone);
+    const muscles = (profile.boneMap.get(bone)?.muscles ?? []).filter((m) => effective.limits.has(m.name));
     if (muscles.length === 0 || muscles.length >= 3) {
       const geom = new THREE.SphereGeometry(r, 10, 6);
       geoms.push(geom);
-      node.add(tag(new THREE.Mesh(geom, jointMat), bone));
+      // a 3-DOF ball is the trunk's green; the hips (root, no muscles) ball stays dark
+      node.add(tag(new THREE.Mesh(geom, muscles.length >= 3 ? sideMat.center : jointMat), bone));
       return;
     }
     muscles.forEach((m, i) => {
@@ -303,9 +303,7 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
     (parent ? nodes.get(parent)! : scene).add(node);
     nodes.set(bone, node);
 
-    // 3-DOF bones (upperArm, upperLeg and the trunk) are green; the others are colored by side
-    const side =
-      enabledMuscles(bone).length >= 3 ? "center" : bone.startsWith("left") ? "left" : bone.startsWith("right") ? "right" : "center";
+    const side = bone.startsWith("left") ? "left" : bone.startsWith("right") ? "right" : "center";
     const baseLen = len(sub(baseTails.get(bone)!, baseHeads.get(bone)!));
     const half = halfWidth(bone, baseLen) * shape.width(bone);
     // the box starts at the head ball's center and ends a gap before the tail ball
