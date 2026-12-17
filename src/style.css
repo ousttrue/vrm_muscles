@@ -63,3 +63,15 @@ button:hover { background: #474b53; }
 #twist-setup pre { margin: 0; max-height: 360px; overflow: auto; font-size: 11px; background: #1e1f22; border: 1px solid #444; padding: 6px; }
 .twist-switch { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .twist-excerpt-caption { color: #aaa; margin-top: 4px; }
+/* box man demo: body shape panel on the left */
+#shape-panel { width: 300px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: #2b2d31; overflow: auto; }
+#shape-panel h1 { font-size: 14px; margin: 0; display: flex; align-items: center; justify-content: space-between; }
+#shape-panel h2 { font-size: 12px; margin: 4px 0; color: #aaa; font-weight: normal; }
+#shape-panel section { display: flex; flex-direction: column; gap: 6px; }
+.note { color: #999; font-size: 11px; }
+.value-row { display: grid; grid-template-columns: 1fr 64px; grid-template-areas: "name num" "range range"; gap: 0 6px; align-items: center; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.value-sliders .value-row { grid-template-columns: 96px 1fr 56px; grid-template-areas: "name range num"; }
+.value-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.value-row input[type="range"] { grid-area: range; width: 100%; min-width: 0; margin: 0; }
+.value-num { grid-area: num; width: 100%; background: #1e1f22; color: #ddd; border: 1px solid #444; font-size: 12px; }
+.value-group { margin-top: 4px; font-size: 11px; color: #aaa; border-bottom: 1px solid #383a40; }

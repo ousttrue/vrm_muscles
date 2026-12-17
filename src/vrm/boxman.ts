@@ -2,13 +2,15 @@ import * as THREE from "three";
 import { applyOverrides, type Profile } from "../muscles/profile";
 import type { LoadedModel } from "./model";
 import { BoxOutlines } from "./outline";
+import { createBoxmanFace, EXPRESSION_PRESETS, type ExpressionPreset } from "./boxmanFace";
 
 /**
  * Built-in placeholder humanoid ("box man"), shown before a VRM is loaded.
  * A port of the box humanoid of gltf_editor's vrm-pose (humanoid_model.py):
  * every humanoid bone is a node at its T-Pose position (+Z forward, +X = model's left, meters)
- * with identity rotation, holding a box from the bone to its tail, plus joint balls / hinges
- * and a static face. Same structure as a VRM 1.0 normalized rig.
+ * with identity rotation, holding a box from the bone to its tail, plus joint balls / hinges,
+ * a face with the VRM preset expressions and eye bones for lookAt. Same structure as a VRM 1.0
+ * normalized rig. Spec: boxman/README.md.
  */
 
 type V3 = readonly [number, number, number];
@@ -122,8 +124,11 @@ function boneHeads(twist = false): Map<string, V3> {
   return h;
 }
 
-/** End of each bone's box (base shape). */
-function boneTails(h: Map<string, V3>): Map<string, V3> {
+/**
+ * End of each bone's box. `k`: body scale (fixed lengths of the end bones), `top`: head top height.
+ * Defaults: the base shape.
+ */
+function boneTails(h: Map<string, V3>, k = 1, top = 1.72): Map<string, V3> {
   const g = (b: string) => h.get(b)!;
   const t = new Map<string, V3>([
     ["hips", g("spine")],
@@ -131,13 +136,13 @@ function boneTails(h: Map<string, V3>): Map<string, V3> {
     ["chest", g("upperChest")],
     ["upperChest", g("neck")],
     ["neck", g("head")],
-    ["head", [0, 1.72, 0]],
+    ["head", [0, top, 0]],
   ]);
   for (const [side, s] of SIDES) {
     t.set(`${side}UpperLeg`, g(`${side}LowerLeg`));
     t.set(`${side}LowerLeg`, g(`${side}Foot`));
     t.set(`${side}Foot`, g(`${side}Toes`));
-    t.set(`${side}Toes`, [s * 0.09, 0.02, 0.18]);
+    t.set(`${side}Toes`, add(g(`${side}Toes`), [0, 0, 0.06 * k]));
     t.set(`${side}Shoulder`, g(`${side}UpperArm`));
     t.set(`${side}UpperArm`, g(`${side}LowerArm`));
     if (h.has(`${side}LowerArmTwist`)) {
@@ -152,42 +157,108 @@ function boneTails(h: Map<string, V3>): Map<string, V3> {
       for (let i = 0; i + 1 < segs.length; i++) t.set(`${side}${f}${segs[i]}`, g(`${side}${f}${segs[i + 1]}`));
       const last = g(`${side}${f}${segs[segs.length - 1]}`);
       const dir: V3 = f === "Thumb" ? [s * THUMB_DIR[0], 0, THUMB_DIR[2]] : [s, 0, 0];
-      t.set(`${side}${f}${segs[segs.length - 1]}`, add(last, scale(dir, 0.02)));
+      t.set(`${side}${f}${segs[segs.length - 1]}`, add(last, scale(dir, 0.02 * k)));
     }
   }
   return t;
 }
 
-// Body shape: base proportions (head bottom at 1.5 m, 0.22 m head) scaled to height / head count.
+// Body shape (boxman/README.md §2): the base shape (1.72 m, 0.22 m head) fitted to the parameters.
 const BASE_HEIGHT = 1.72;
 const BASE_HEAD = 0.22;
 const BASE_HEAD_Y = BASE_HEIGHT - BASE_HEAD;
+const BASE_SHOULDER_WIDTH = 0.32;
+const BASE_HIP_WIDTH = 0.18;
+const BASE_ARM_LENGTH = HAND_X - 0.16;
+const BASE_LEG_LENGTH = 0.9;
 const DEFAULT_HEIGHT = 1.58;
 const DEFAULT_HEADS = 6.0;
 
+export interface BoxmanParams {
+  /** Head top height (m). */
+  height: number;
+  /** Height / head height. */
+  heads: number;
+  /** Distance between the UpperArms (m). */
+  shoulderWidth: number;
+  /** Distance between the UpperLegs (m). */
+  hipWidth: number;
+  /** UpperArm to Hand (m). */
+  armLength: number;
+  /** Height of the UpperLegs (m). */
+  legLength: number;
+}
+
+/** Body scale: (height − head) / 1.50. */
+export function boxmanBodyScale(height: number, heads: number): number {
+  return (height - height / Math.max(heads, 1)) / BASE_HEAD_Y;
+}
+
+/** Fill in the parameters; the widths and lengths left out are the base shape's times the body scale. */
+export function boxmanParams(p: Partial<BoxmanParams> = {}): BoxmanParams {
+  const height = p.height ?? DEFAULT_HEIGHT;
+  const heads = p.heads ?? DEFAULT_HEADS;
+  const k = boxmanBodyScale(height, heads);
+  return {
+    height,
+    heads,
+    shoulderWidth: p.shoulderWidth ?? BASE_SHOULDER_WIDTH * k,
+    hipWidth: p.hipWidth ?? BASE_HIP_WIDTH * k,
+    armLength: p.armLength ?? BASE_ARM_LENGTH * k,
+    legLength: p.legLength ?? BASE_LEG_LENGTH * k,
+  };
+}
+
 class BodyShape {
-  constructor(
-    readonly height = DEFAULT_HEIGHT,
-    readonly heads = DEFAULT_HEADS,
-  ) {}
-  get head() {
-    return this.height / Math.max(this.heads, 1);
+  readonly head: number;
+  readonly bodyScale: number;
+  readonly headScale: number;
+  readonly headY: number;
+  constructor(readonly p: BoxmanParams) {
+    this.head = p.height / Math.max(p.heads, 1);
+    this.bodyScale = (p.height - this.head) / BASE_HEAD_Y;
+    this.headScale = this.head / BASE_HEAD;
+    this.headY = p.height - this.head;
   }
-  get bodyScale() {
-    return (this.height - this.head) / BASE_HEAD_Y;
-  }
-  get headScale() {
-    return this.head / BASE_HEAD;
-  }
-  /** Base-shape position of (a part of) bone in this shape. The head scales about the head bone. */
-  point(bone: string, p: V3): V3 {
-    if (bone === "head") return add([0, this.height - this.head, 0], scale(sub(p, [0, BASE_HEAD_Y, 0]), this.headScale));
-    return scale(p, this.bodyScale);
+  /** T-Pose positions of every bone head in this shape, from the base shape's. */
+  heads(base: ReadonlyMap<string, V3>): Map<string, V3> {
+    const { p, bodyScale: k, headY } = this;
+    const legTop0 = BASE_LEG_LENGTH * k;
+    // the UpperLegs stay below the head
+    const legTop = Math.min(Math.max(p.legLength, 0.05), headY * 0.9);
+    const scaled = (bone: string, b: V3): V3 => {
+      if (bone === "head") return [0, headY, 0];
+      const q = scale(b, k);
+      if (LEG.test(bone)) return [q[0], (q[1] * legTop) / legTop0, q[2]];
+      // trunk and arms: the span between the legs' top and the head is remapped (the head stays)
+      return [q[0], headY - ((headY - q[1]) * (headY - legTop)) / (headY - legTop0), q[2]];
+    };
+    const out = new Map<string, V3>();
+    for (const [bone, b] of base) out.set(bone, scaled(bone, b));
+    for (const [side, s] of SIDES) {
+      const ua = out.get(`${side}UpperArm`)!;
+      const armK = p.armLength / (BASE_ARM_LENGTH * k);
+      const armDx = s * (p.shoulderWidth / 2) - ua[0];
+      const hipDx = s * (p.hipWidth / 2) - out.get(`${side}UpperLeg`)![0];
+      for (const [bone, q] of out) {
+        if (!bone.startsWith(side)) continue;
+        if (ARM.test(bone)) {
+          const r = add(ua, scale(sub(q, ua), armK));
+          out.set(bone, [r[0] + armDx, r[1], r[2]]);
+        } else if (LEG.test(bone)) {
+          out.set(bone, [q[0] + hipDx, q[1], q[2]]);
+        }
+      }
+    }
+    return out;
   }
   width(bone: string) {
     return bone === "head" ? this.headScale : this.bodyScale;
   }
 }
+const LEG = /^(left|right)(UpperLeg|LowerLeg|Foot|Toes)$/;
+/** UpperArm and everything below it (hand and fingers included). */
+const ARM = /^(left|right)(UpperArm|LowerArm|Hand|Thumb|Index|Middle|Ring|Little)/;
 
 // Joint balls: one at each bone's head, half buried in the bone's box; hinge cylinders at elbows,
 // knees and finger joints after the first. The box ends a gap before the next ball.
@@ -202,17 +273,6 @@ export function halfWidth(bone: string, length: number): number {
   if (["hips", "spine", "chest", "upperChest"].includes(bone)) return 0.07;
   return Math.min(Math.max(length * 0.2, 0.007), 0.05);
 }
-
-// Face parts in head space (base shape), in front of the head box.
-const FACE_BOXES: Array<[keyof typeof COLORS, V3, V3]> = [
-  ["eyeWhite", [0.035, 0.12, 0.095], [0.015, 0.012, 0.005]],
-  ["eyeWhite", [-0.035, 0.12, 0.095], [0.015, 0.012, 0.005]],
-  ["iris", [0.035, 0.12, 0.1005], [0.007, 0.009, 0.001]],
-  ["iris", [-0.035, 0.12, 0.1005], [0.007, 0.009, 0.001]],
-  ["mouth", [0, 0.05, 0.095], [0.03, 0.006, 0.005]],
-  ["brow", [0.035, 0.145, 0.095], [0.018, 0.003, 0.004]],
-  ["brow", [-0.035, 0.145, 0.095], [0.018, 0.003, 0.004]],
-];
 
 /** Box from head to tail with gltf_editor's orientation (axes: side, third, along). */
 export function segmentBox(head: V3, tail: V3, half: number, mat: THREE.Material, geoms: THREE.BufferGeometry[]): THREE.Mesh {
@@ -229,7 +289,19 @@ export function segmentBox(head: V3, tail: V3, half: number, mat: THREE.Material
   return mesh;
 }
 
-export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedModel {
+/** The box man: a LoadedModel with the preset expressions and lookAt. */
+export interface BoxmanModel extends LoadedModel {
+  params: BoxmanParams;
+  expressionNames: readonly ExpressionPreset[];
+  setExpression(name: ExpressionPreset, weight: number): void;
+  getExpression(name: ExpressionPreset): number;
+  /** yaw > 0 = toward the model's left (+X), pitch > 0 = up; degrees (VRM lookAt input). */
+  setLookAt(yawDeg: number, pitchDeg: number): void;
+}
+
+export function createBoxman(profile: Profile, params: Partial<BoxmanParams> = {}): BoxmanModel {
+  const full = boxmanParams(params);
+  const shape = new BodyShape(full);
   const scene = new THREE.Group();
   scene.name = "boxman";
   const geoms: THREE.BufferGeometry[] = [];
@@ -260,8 +332,8 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
   const effective = applyOverrides(profile, { presentBones: new Set(parents.map(([b]) => b)) });
   const baseHeads = boneHeads(twist);
   const baseTails = boneTails(baseHeads);
-  const heads = new Map([...baseHeads].map(([b, p]) => [b, shape.point(b, p)] as const));
-  const tails = new Map([...baseTails].map(([b, p]) => [b, shape.point(b, p)] as const));
+  const heads = shape.heads(baseHeads);
+  const tails = boneTails(heads, shape.bodyScale, full.height);
 
   // Length that sets a bone's box width: the split forearm (lowerarm_twist) keeps the whole forearm's width.
   const widthLength = (bone: string) => {
@@ -361,21 +433,17 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
     addJoint(bone, node, parent ? nodes.get(parent)! : undefined, norm(span), half, balls.get(bone)!);
   }
 
-  // static face (expressions are out of scope for this demo)
-  const face = new THREE.Group();
-  face.name = "Face";
-  const faceMats = new Map<string, THREE.Material>();
-  for (const [kind, center, half] of FACE_BOXES) {
-    let m = faceMats.get(kind);
-    if (!m) faceMats.set(kind, (m = material(COLORS[kind])));
-    const geom = new THREE.BoxGeometry(...scale(half, 2 * shape.headScale));
-    geoms.push(geom);
-    const mesh = new THREE.Mesh(geom, m);
-    mesh.position.set(...scale(center, shape.headScale));
-    face.add(mesh);
-  }
-  face.traverse((o) => tag(o, "head"));
-  nodes.get("head")!.add(face);
+  // face (expressions) and eye bones (lookAt); the lids have the head's color
+  const face = createBoxmanFace(nodes.get("head")!, shape.headScale, {
+    skin: COLORS.center,
+    eyeWhite: colorHex(COLORS.eyeWhite),
+    iris: colorHex(COLORS.iris),
+    brow: colorHex(COLORS.brow),
+    mouth: colorHex(COLORS.mouth),
+  });
+  for (const m of face.meshes) tag(m, "head");
+  nodes.set("leftEye", face.eyes.leftEye);
+  nodes.set("rightEye", face.eyes.rightEye);
 
   return {
     label: "ボックスマン",
@@ -414,6 +482,7 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
     },
     update: () => {},
     dispose: () => {
+      face.dispose();
       outlines.dispose();
       for (const g of geoms) g.dispose();
       for (const m of mats) m.dispose();
@@ -423,5 +492,15 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
     turnedY180: false,
     restHipsPosition: nodes.get("hips")!.position.clone(),
     diagnostics: [],
+    params: full,
+    expressionNames: EXPRESSION_PRESETS,
+    setExpression: (name, weight) => face.setExpression(name, weight),
+    getExpression: (name) => face.getExpression(name),
+    setLookAt: (yaw, pitch) => face.setLookAt(yaw, pitch),
   };
+}
+
+/** sRGB hex of a linear RGB triple. */
+function colorHex(c: readonly number[]): string {
+  return "#" + new THREE.Color().setRGB(c[0]!, c[1]!, c[2]!, THREE.LinearSRGBColorSpace).getHexString();
 }

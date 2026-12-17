@@ -1,0 +1,352 @@
+import * as THREE from "three";
+
+/**
+ * Box man face (boxman/README.md §5, §6): small boxes on the front of the head box, VRM 1.0 preset
+ * expressions as morph targets, and eye bones for a bone-type lookAt.
+ * Lengths are in the base head (0.22 m tall, head bone at the origin); the caller scales by headScale.
+ */
+
+type V3 = readonly [number, number, number];
+
+/** VRM 1.0 preset expressions, except neutral (it would change nothing on the box man). */
+export const EXPRESSION_PRESETS = [
+  "happy",
+  "angry",
+  "sad",
+  "relaxed",
+  "surprised",
+  "aa",
+  "ih",
+  "ou",
+  "ee",
+  "oh",
+  "blink",
+  "blinkLeft",
+  "blinkRight",
+  "lookUp",
+  "lookDown",
+  "lookLeft",
+  "lookRight",
+] as const;
+export type ExpressionPreset = (typeof EXPRESSION_PRESETS)[number];
+
+const EMOTIONS: readonly ExpressionPreset[] = ["happy", "angry", "sad", "relaxed", "surprised"];
+const BLINKS: readonly ExpressionPreset[] = ["blink", "blinkLeft", "blinkRight"];
+const MOUTHS: readonly ExpressionPreset[] = ["aa", "ih", "ou", "ee", "oh"];
+
+// --- layout (base head) ---
+const EYE_X = 0.035;
+const EYE_Y = 0.12;
+const FACE_Z = 0.095;
+const WHITE: V3 = [0.015, 0.015, 0.005];
+const IRIS: V3 = [0.006, 0.008, 0.002];
+const IRIS_Z = 0.1015;
+/** Eyeball radius: the eye bone sits this far behind the iris. */
+export const EYEBALL_RADIUS = 0.05;
+const LID_X = 0.017;
+const LID_REST = 0.0002; // half height of an open lid (hidden behind the white's top edge)
+const LID_DEPTH = 0.006;
+const LID_Z = 0.099; // front at 0.105: in front of the iris (0.1035)
+const LID_TOP = EYE_Y + WHITE[1];
+const BROW: V3 = [0.018, 0.003, 0.004];
+const BROW_Y = 0.15;
+const MOUTH_Y = 0.05;
+const MOUTH_CENTER: V3 = [0.018, 0.006, 0.005];
+const MOUTH_CORNER: V3 = [0.012, 0.006, 0.005];
+const MOUTH_TOP = MOUTH_Y + MOUTH_CENTER[1];
+/** How far the iris can move inside the white. */
+const ROOM_H = WHITE[0] - IRIS[0];
+const ROOM_V = WHITE[1] - IRIS[1];
+
+/** Largest eye rotation (degrees) that keeps the iris inside the white: the lookAt range maps' outputScale. */
+export const LOOK_OUTPUT_DEG = {
+  horizontal: (Math.atan(ROOM_H / EYEBALL_RADIUS) * 180) / Math.PI,
+  vertical: (Math.atan(ROOM_V / EYEBALL_RADIUS) * 180) / Math.PI,
+};
+export const LOOK_INPUT_MAX_DEG = 90;
+
+type PartKind = "white" | "lid" | "brow" | "mouth" | "corner";
+interface Part {
+  kind: PartKind;
+  /** +1 = model's left (+X), -1 = right, 0 = center */
+  side: 1 | -1 | 0;
+  center: V3;
+  half: V3;
+  color: string;
+}
+
+/** A part's change at weight 1: scale about scalePivot, then rotate about Z around rotPivot (scaled too), then move. */
+interface Xform {
+  scale?: V3;
+  scalePivot?: V3;
+  rotZDeg?: number;
+  rotPivot?: V3;
+  move?: V3;
+}
+
+/** Fraction f of the white covered by the lid: the lid grows down from its top edge. */
+const lid = (f: number): Xform => ({ scale: [1, Math.max(WHITE[1] * f, LID_REST) / LID_REST, 1], scalePivot: [0, LID_TOP, 0] });
+/** Mouth size n: the three mouth boxes scale about the mouth's top center (the top edge stays). */
+const mouth = (sx: number, sy: number): Xform => ({ scale: [sx, sy, 1], scalePivot: [0, MOUTH_TOP, 0] });
+/** Mouth corner turned up (deg > 0) or down about its inner end. */
+const corner = (p: Part, deg: number): Xform => ({ rotZDeg: p.side * deg, rotPivot: [p.side * MOUTH_CENTER[0], MOUTH_Y, 0] });
+/** Brow's inner end down (deg > 0) or up. */
+const browTilt = (p: Part, deg: number): Xform => ({ rotZDeg: p.side * deg, rotPivot: p.center });
+
+function partXform(preset: ExpressionPreset, p: Part): Xform | undefined {
+  const k = p.kind;
+  switch (preset) {
+    case "happy":
+      if (k === "lid") return lid(0.5);
+      if (k === "brow") return { move: [0, 0.005, 0] };
+      if (k === "corner") return corner(p, 20);
+      return undefined;
+    case "angry":
+      if (k === "lid") return lid(0.3);
+      if (k === "brow") return { ...browTilt(p, 20), move: [0, -0.004, 0] };
+      if (k === "corner") return corner(p, -15);
+      return undefined;
+    case "sad":
+      if (k === "lid") return lid(0.3);
+      if (k === "brow") return browTilt(p, -20);
+      if (k === "corner") return corner(p, -20);
+      return undefined;
+    case "relaxed":
+      if (k === "lid") return lid(0.5);
+      if (k === "corner") return corner(p, 10);
+      return undefined;
+    case "surprised":
+      if (k === "white") return { scale: [1.3, 1.3, 1], scalePivot: p.center };
+      if (k === "lid") return { move: [0, WHITE[1] * 0.3, 0] }; // stays at the grown white's top edge
+      if (k === "brow") return { move: [0, 0.01, 0] };
+      if (k === "mouth" || k === "corner") return mouth(1, 3);
+      return undefined;
+    case "aa":
+      return k === "mouth" || k === "corner" ? mouth(1, 4) : undefined;
+    case "ih":
+      return k === "mouth" || k === "corner" ? mouth(1.3, 1.5) : undefined;
+    case "ou":
+      return k === "mouth" || k === "corner" ? mouth(0.5, 2.5) : undefined;
+    case "ee":
+      return k === "mouth" || k === "corner" ? mouth(1.2, 2.5) : undefined;
+    case "oh":
+      return k === "mouth" || k === "corner" ? mouth(0.8, 3.5) : undefined;
+    case "blink":
+      return k === "lid" ? lid(1) : undefined;
+    case "blinkLeft":
+      return k === "lid" && p.side === 1 ? lid(1) : undefined;
+    case "blinkRight":
+      return k === "lid" && p.side === -1 ? lid(1) : undefined;
+    default:
+      return undefined; // look* (iris only)
+  }
+}
+
+/** Iris change at weight 1 (eye-bone local, iris center at the origin). */
+function irisXform(preset: ExpressionPreset): Xform | undefined {
+  switch (preset) {
+    case "surprised":
+      return { scale: [0.7, 0.7, 1], scalePivot: [0, 0, 0] };
+    case "lookUp":
+      return { move: [0, ROOM_V, 0] };
+    case "lookDown":
+      return { move: [0, -ROOM_V, 0] };
+    case "lookLeft": // toward the model's left (+X)
+      return { move: [ROOM_H, 0, 0] };
+    case "lookRight":
+      return { move: [-ROOM_H, 0, 0] };
+    default:
+      return undefined;
+  }
+}
+
+function applyXform(x: Xform, v: THREE.Vector3): THREE.Vector3 {
+  const out = v.clone();
+  const sp = new THREE.Vector3(...(x.scalePivot ?? [0, 0, 0]));
+  const rp = new THREE.Vector3(...(x.rotPivot ?? [0, 0, 0]));
+  if (x.scale) {
+    const s = new THREE.Vector3(...x.scale);
+    out.sub(sp).multiply(s).add(sp);
+    rp.sub(sp).multiply(s).add(sp);
+  }
+  if (x.rotZDeg) out.sub(rp).applyAxisAngle(new THREE.Vector3(0, 0, 1), THREE.MathUtils.degToRad(x.rotZDeg)).add(rp);
+  if (x.move) out.add(new THREE.Vector3(...x.move));
+  return out;
+}
+
+/**
+ * One geometry from boxes (vertex colors), with a relative morph target per preset.
+ * `xform(preset, partIndex)` gives each box's change at weight 1 (in the geometry's space).
+ */
+function boxesGeometry(
+  boxes: ReadonlyArray<{ center: V3; half: V3; color: string }>,
+  presets: readonly ExpressionPreset[],
+  xform: (preset: ExpressionPreset, i: number) => Xform | undefined,
+): THREE.BufferGeometry {
+  const pos: number[] = [];
+  const nrm: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const owner: number[] = []; // box index of each vertex
+  const c = new THREE.Color();
+  boxes.forEach((b, i) => {
+    const g = new THREE.BoxGeometry(b.half[0] * 2, b.half[1] * 2, b.half[2] * 2);
+    g.translate(...b.center);
+    const base = pos.length / 3;
+    const p = g.getAttribute("position");
+    const n = g.getAttribute("normal");
+    c.set(b.color);
+    for (let v = 0; v < p.count; v++) {
+      pos.push(p.getX(v), p.getY(v), p.getZ(v));
+      nrm.push(n.getX(v), n.getY(v), n.getZ(v));
+      col.push(c.r, c.g, c.b);
+      owner.push(i);
+    }
+    for (const k of g.getIndex()!.array) idx.push(base + k);
+    g.dispose();
+  });
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geom.setAttribute("normal", new THREE.Float32BufferAttribute(nrm, 3));
+  geom.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  geom.setIndex(idx);
+  geom.morphTargetsRelative = true;
+  geom.morphAttributes.position = presets.map((preset) => {
+    const d = new Float32Array(pos.length);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < owner.length; i++) {
+      const x = xform(preset, owner[i]!);
+      if (!x) continue;
+      v.fromArray(pos, i * 3);
+      applyXform(x, v).sub(v).toArray(d, i * 3);
+    }
+    const attr = new THREE.Float32BufferAttribute(d, 3);
+    attr.name = preset;
+    return attr;
+  });
+  return geom;
+}
+
+export interface FaceColors {
+  skin: string;
+  eyeWhite: string;
+  iris: string;
+  brow: string;
+  mouth: string;
+}
+
+export interface BoxmanFace {
+  /** Child of the head node: the face boxes (whites, lids, brows, mouth). */
+  group: THREE.Group;
+  /** Eye bones (children of the head node), with the irises. */
+  eyes: { leftEye: THREE.Object3D; rightEye: THREE.Object3D };
+  /** lookAt.offsetFromHeadBone (head-local, scaled): midpoint of the eyes. */
+  offsetFromHeadBone: V3;
+  meshes: THREE.Mesh[];
+  setExpression(name: ExpressionPreset, weight: number): void;
+  getExpression(name: ExpressionPreset): number;
+  /** yaw > 0 = toward the model's left (+X), pitch > 0 = up; degrees. */
+  setLookAt(yawDeg: number, pitchDeg: number): void;
+  dispose(): void;
+}
+
+/** Range map (VRM lookAt): input degrees -> eye rotation degrees. */
+function rangeMap(inputDeg: number, outputDeg: number): number {
+  return (Math.min(Math.abs(inputDeg), LOOK_INPUT_MAX_DEG) / LOOK_INPUT_MAX_DEG) * outputDeg;
+}
+
+/**
+ * Eye rotation (degrees) for a lookAt yaw / pitch. The box man's range maps are the same inward and
+ * outward (horizontal) and up and down (vertical), so both eyes turn alike.
+ */
+export function eyeAngles(yawDeg: number, pitchDeg: number): { yaw: number; pitch: number } {
+  return {
+    yaw: Math.sign(yawDeg) * rangeMap(yawDeg, LOOK_OUTPUT_DEG.horizontal),
+    pitch: Math.sign(pitchDeg) * rangeMap(pitchDeg, LOOK_OUTPUT_DEG.vertical),
+  };
+}
+
+export function createBoxmanFace(head: THREE.Object3D, headScale: number, colors: FaceColors): BoxmanFace {
+  const parts: Part[] = [];
+  for (const side of [1, -1] as const) {
+    const x = side * EYE_X;
+    parts.push(
+      { kind: "white", side, center: [x, EYE_Y, FACE_Z], half: WHITE, color: colors.eyeWhite },
+      { kind: "lid", side, center: [x, LID_TOP - LID_REST, LID_Z], half: [LID_X, LID_REST, LID_DEPTH], color: colors.skin },
+      { kind: "brow", side, center: [x, BROW_Y, FACE_Z], half: BROW, color: colors.brow },
+      { kind: "corner", side, center: [side * (MOUTH_CENTER[0] + MOUTH_CORNER[0]), MOUTH_Y, FACE_Z], half: MOUTH_CORNER, color: colors.mouth },
+    );
+  }
+  parts.push({ kind: "mouth", side: 0, center: [0, MOUTH_Y, FACE_Z], half: MOUTH_CENTER, color: colors.mouth });
+
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, vertexColors: true });
+  const faceGeom = boxesGeometry(parts, EXPRESSION_PRESETS, (preset, i) => partXform(preset, parts[i]!));
+  const faceMesh = new THREE.Mesh(faceGeom, material);
+  faceMesh.name = "Face";
+  const group = new THREE.Group();
+  group.name = "Face";
+  group.scale.setScalar(headScale);
+  group.add(faceMesh);
+  head.add(group);
+
+  const irisGeom = boxesGeometry([{ center: [0, 0, 0], half: IRIS, color: colors.iris }], EXPRESSION_PRESETS, (preset) => irisXform(preset));
+  const meshes: THREE.Mesh[] = [faceMesh];
+  const makeEye = (side: 1 | -1) => {
+    const eye = new THREE.Object3D();
+    eye.name = side === 1 ? "leftEye" : "rightEye";
+    eye.position.set(side * EYE_X * headScale, EYE_Y * headScale, (IRIS_Z - EYEBALL_RADIUS) * headScale);
+    const iris = new THREE.Mesh(irisGeom, material);
+    iris.name = `${eye.name}Iris`;
+    iris.scale.setScalar(headScale);
+    iris.position.set(0, 0, EYEBALL_RADIUS * headScale);
+    eye.add(iris);
+    head.add(eye);
+    meshes.push(iris);
+    return eye;
+  };
+  const leftEye = makeEye(1);
+  const rightEye = makeEye(-1);
+
+  const weights = new Map<ExpressionPreset, number>(EXPRESSION_PRESETS.map((p) => [p, 0]));
+  const refresh = () => {
+    // VRM overrides: the emotions blend out blink and mouth (overrideBlink / overrideMouth = "blend")
+    let blinkK = 1;
+    let mouthK = 1;
+    for (const e of EMOTIONS) {
+      blinkK *= 1 - weights.get(e)!;
+      mouthK *= 1 - weights.get(e)!;
+    }
+    for (const mesh of meshes) {
+      EXPRESSION_PRESETS.forEach((p, i) => {
+        let w = weights.get(p)!;
+        if (BLINKS.includes(p)) w *= blinkK;
+        if (MOUTHS.includes(p)) w *= mouthK;
+        mesh.morphTargetInfluences![i] = w;
+      });
+    }
+  };
+
+  return {
+    group,
+    eyes: { leftEye, rightEye },
+    offsetFromHeadBone: [0, EYE_Y * headScale, FACE_Z * headScale],
+    meshes,
+    setExpression: (name, weight) => {
+      weights.set(name, THREE.MathUtils.clamp(weight, 0, 1));
+      refresh();
+    },
+    getExpression: (name) => weights.get(name) ?? 0,
+    setLookAt: (yawDeg, pitchDeg) => {
+      const a = eyeAngles(yawDeg, pitchDeg);
+      // yaw about +Y (outer), then pitch about X (inner); +Z turns up for a negative X rotation
+      const e = new THREE.Euler(THREE.MathUtils.degToRad(-a.pitch), THREE.MathUtils.degToRad(a.yaw), 0, "YXZ");
+      leftEye.quaternion.setFromEuler(e);
+      rightEye.quaternion.setFromEuler(e);
+    },
+    dispose: () => {
+      faceGeom.dispose();
+      irisGeom.dispose();
+      material.dispose();
+    },
+  };
+}
