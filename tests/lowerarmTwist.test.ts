@@ -244,6 +244,36 @@ describe("lowerarm_twist on a VRM (VRMC_node_constraint fallback)", () => {
   });
 });
 
+describe("glTF JSON excerpt of the setup", () => {
+  it("lists the added node after the model's nodes, its parent, the skin and the constraint", () => {
+    const { vrm, lower, hand } = miniVrm();
+    // node indices as a loader would give them: hips 0, lower 1, hand 2; 5 nodes in the file, one skin
+    const index = new Map<THREE.Object3D, number>([[lower, 1], [hand, 2]]);
+    const json = { nodes: [{}, {}, {}, {}, {}], skins: [{ joints: [0, 1, 2] }, { joints: [3] }], extensionsUsed: ["VRMC_vrm"] };
+    const rig = setupLowerArmTwist(vrm, T, (o) => index.get(o), false, json);
+    const x = rig.gltfExcerpt;
+    expect(x).toContain(`"extensionsUsed": [ …, "VRMC_node_constraint" ]`);
+    expect(x).toContain(`/* 1: LowerArm_L */ { …, "children": [ …, 5 ] }`);
+    expect(x).toContain(`/* 5 (追加) */ {`);
+    expect(x).toContain(`"name": "leftLowerArmTwist"`);
+    expect(x).toContain(`"constraint": { "roll": { "source": 2 /* Hand_L */, "rollAxis": "X", "weight": 1 } }`);
+    expect(x).toContain(`/* 0 */ { …, "joints": [ …, 5 ] }`);
+    expect(x).not.toContain("/* 1 */ {"); // the other skin does not use the forearm
+    // translation / rotation: the helper's local transform under LowerArm (4 decimals)
+    const helper = lower.children.find((c) => c.name === "leftLowerArmTwist")!;
+    const r4 = (v: number) => String(Math.round(v * 1e4) / 1e4 || 0);
+    expect(x).toContain(`"translation": [${helper.position.toArray().map(r4).join(", ")}]`);
+    expect(x).toContain(`"rotation": [${helper.quaternion.toArray().map(r4).join(", ")}]`);
+  });
+
+  it("omits extensionsUsed when the model already uses VRMC_node_constraint", () => {
+    const { vrm } = miniVrm();
+    const rig = setupLowerArmTwist(vrm, T, () => undefined, false, { extensionsUsed: ["VRMC_node_constraint"] });
+    expect(rig.gltfExcerpt).not.toContain("extensionsUsed");
+    expect(rig.gltfExcerpt).toContain(`"source": "Hand_L"`); // no index known: the name
+  });
+});
+
 describe("VRMC_node_constraint mode (hand roll propagates to the forearm)", () => {
   const C = constraintControlProfile(T);
   const wq = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion());

@@ -329,6 +329,8 @@ function showTwistSetup(m: LoadedModel) {
   const t = m.lowerArmTwist;
   const summary = box.querySelector("ul")!;
   const json = box.querySelector("pre")!;
+  const caption = box.querySelector<HTMLElement>(".twist-excerpt-caption");
+  if (caption) caption.hidden = !t;
   if (!t) {
     summary.replaceChildren(
       Object.assign(document.createElement("li"), {
@@ -336,10 +338,13 @@ function showTwistSetup(m: LoadedModel) {
       }),
     );
     json.textContent = "";
+    (box as HTMLDetailsElement).open = false;
     return;
   }
   summary.replaceChildren(...t.summary.map((s) => Object.assign(document.createElement("li"), { textContent: s })));
-  json.textContent = JSON.stringify(t.constraintJson, null, 2);
+  // what the setup adds to the model's glTF JSON (excerpt), shown open when a VRM is loaded
+  json.textContent = t.gltfExcerpt;
+  (box as HTMLDetailsElement).open = true;
 }
 
 // Show the box man until a VRM is dropped.

@@ -60,5 +60,6 @@ button:hover { background: #474b53; }
 .page-switch a { color: #9fd0ff; }
 #twist-setup > summary { cursor: pointer; color: #aaa; }
 #twist-setup ul { margin: 4px 0; padding-left: 18px; }
-#twist-setup pre { margin: 0; max-height: 240px; overflow: auto; font-size: 11px; background: #1e1f22; border: 1px solid #444; padding: 6px; }
+#twist-setup pre { margin: 0; max-height: 360px; overflow: auto; font-size: 11px; background: #1e1f22; border: 1px solid #444; padding: 6px; }
 .twist-switch { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.twist-excerpt-caption { color: #aaa; margin-top: 4px; }

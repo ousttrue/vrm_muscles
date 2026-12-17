@@ -37,6 +37,15 @@ export interface LowerArmTwistRig {
   readonly summary: string[];
   /** The VRMC_node_constraint-1.0 extension each helper node would carry in the glTF. */
   readonly constraintJson: Array<{ node: string; extensions: unknown }>;
+  /** What the setup adds to the model's glTF JSON, as an excerpt (JSON with `…` and comments), for the UI. */
+  readonly gltfExcerpt: string;
+}
+
+/** The parts of the model's glTF JSON the excerpt refers to. */
+export interface GltfJsonLike {
+  nodes?: ReadonlyArray<unknown>;
+  skins?: ReadonlyArray<{ joints?: readonly number[] }>;
+  extensionsUsed?: readonly string[];
 }
 
 interface Side {
@@ -58,12 +67,15 @@ export function setupLowerArmTwist(
   nodeIndex: (o: THREE.Object3D) => number | undefined = () => undefined,
   /** VRM 0.x turned to face +Z: the normalized frame is the world frame turned 180° about Y. */
   turnedY180 = false,
+  /** The model's glTF JSON, for the excerpt's node / skin indices. */
+  gltfJson: GltfJsonLike = {},
 ): LowerArmTwistRig {
   const sides: Side[] = [];
   const proxies = new Map<string, THREE.Object3D>();
   const manager = new VRMNodeConstraintManager();
   const summary: string[] = [];
   const constraintJson: LowerArmTwistRig["constraintJson"] = [];
+  const excerpt: ExcerptNode[] = [];
   /** raw LowerArm -> helper bone */
   const helpers = new Map<THREE.Object3D, { helper: THREE.Bone; rawHand: THREE.Object3D; name: string }>();
 
@@ -109,6 +121,13 @@ export function setupLowerArmTwist(
       node: `${def.twist}（${rawLower.name} の子、${rawHand.name} との中点）`,
       extensions: { VRMC_node_constraint: { specVersion: "1.0", constraint: { roll: { source: src ?? rawHand.name, rollAxis: "X", weight: 1 } } } },
     });
+    excerpt.push({
+      name: def.twist,
+      parent: { index: nodeIndex(rawLower), name: rawLower.name },
+      source: { index: src, name: rawHand.name },
+      translation: helper.position.toArray(),
+      rotation: helper.quaternion.toArray() as [number, number, number, number],
+    });
   }
   manager.setInitState();
 
@@ -142,8 +161,72 @@ export function setupLowerArmTwist(
     },
     summary,
     constraintJson,
+    gltfExcerpt: gltfExcerpt(excerpt, gltfJson),
   };
   return rig;
+}
+
+interface ExcerptNode {
+  name: string;
+  parent: { index: number | undefined; name: string };
+  source: { index: number | undefined; name: string };
+  translation: number[];
+  rotation: [number, number, number, number];
+}
+
+/**
+ * The glTF JSON the setup corresponds to, as an excerpt: the added nodes (appended after the model's
+ * nodes) with their VRMC_node_constraint, their parents' children, and the skins that get them as joints.
+ * `…` stands for what is already there; `/* … *\/` comments name nodes.
+ */
+export function gltfExcerpt(nodes: readonly ExcerptNode[], json: GltfJsonLike): string {
+  if (nodes.length === 0) return "";
+  const num = (x: number) => String(Math.round(x * 1e4) / 1e4 || 0); // 4 decimals, no -0
+  const vec = (v: readonly number[]) => `[${v.map(num).join(", ")}]`;
+  const ref = (r: { index: number | undefined; name: string }) => (r.index !== undefined ? `${r.index} /* ${r.name} */` : JSON.stringify(r.name));
+  const base = json.nodes?.length;
+  const indexOf = (i: number) => (base !== undefined ? base + i : undefined);
+  const lines: string[] = ["{"];
+  if (!json.extensionsUsed?.includes("VRMC_node_constraint")) lines.push(`  "extensionsUsed": [ …, "VRMC_node_constraint" ],`);
+  lines.push(`  "nodes": [`, "    …,");
+  // parents: one children line per parent
+  const byParent = new Map<string, { parent: ExcerptNode["parent"]; added: string[] }>();
+  nodes.forEach((n, i) => {
+    const key = `${n.parent.index ?? n.parent.name}`;
+    const e = byParent.get(key) ?? { parent: n.parent, added: [] };
+    e.added.push(String(indexOf(i) ?? JSON.stringify(n.name)));
+    byParent.set(key, e);
+  });
+  for (const { parent, added } of byParent.values()) {
+    const at = parent.index !== undefined ? `/* ${parent.index}: ${parent.name} */` : `/* ${parent.name} */`;
+    lines.push(`    ${at} { …, "children": [ …, ${added.join(", ")} ] },`);
+  }
+  nodes.forEach((n, i) => {
+    const at = indexOf(i) !== undefined ? `/* ${indexOf(i)} (追加) */ ` : "/* 追加 */ ";
+    lines.push(
+      `    ${at}{`,
+      `      "name": ${JSON.stringify(n.name)},`,
+      `      "translation": ${vec(n.translation)},`,
+      `      "rotation": ${vec(n.rotation)},`,
+      `      "extensions": {`,
+      `        "VRMC_node_constraint": {`,
+      `          "specVersion": "1.0",`,
+      `          "constraint": { "roll": { "source": ${ref(n.source)}, "rollAxis": "X", "weight": 1 } }`,
+      `        }`,
+      `      }`,
+      `    }${i + 1 < nodes.length ? "," : ""}`,
+    );
+  });
+  lines.push("  ],");
+  // skins whose joints include a parent (LowerArm): the helpers become joints too
+  const skins: string[] = [];
+  (json.skins ?? []).forEach((skin, si) => {
+    const added = nodes.map((n, i) => (n.parent.index !== undefined && skin.joints?.includes(n.parent.index) ? indexOf(i) : undefined)).filter((x) => x !== undefined);
+    if (added.length) skins.push(`    /* ${si} */ { …, "joints": [ …, ${added.join(", ")} ] }`);
+  });
+  if (skins.length) lines.push(`  "skins": [`, "    …,", skins.join(",\n"), "  ],");
+  lines.push(`  "meshes": "…（前腕の頂点の JOINTS_0 / WEIGHTS_0 を書き換え）"`, "}");
+  return lines.join("\n");
 }
 
 /**

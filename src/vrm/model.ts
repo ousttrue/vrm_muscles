@@ -98,7 +98,7 @@ export async function loadVrmFromUrl(url: string, profile: Profile): Promise<Loa
   // lowerarm_twist profile: add the helper nodes, skin weights and roll constraints (at rest)
   const lowerArmTwist =
     twistBones(profile).length > 0
-      ? setupLowerArmTwist(vrm, profile, (o) => gltf.parser.associations.get(o)?.nodes, vrm0)
+      ? setupLowerArmTwist(vrm, profile, (o) => gltf.parser.associations.get(o)?.nodes, vrm0, gltf.parser.json)
       : undefined;
 
   const getBoneNode = (bone: string) =>
