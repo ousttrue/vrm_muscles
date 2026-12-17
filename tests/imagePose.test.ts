@@ -283,6 +283,30 @@ describe("image pose: limbs not seen (§7.2)", () => {
   });
 });
 
+describe("image pose: beyond the limits (§7.2)", () => {
+  it("reports a clamp, and the hand only points when the forearm's twist was cut", () => {
+    // the palm turned up from the T-Pose's palm down: more forearm twist than its ±90° (applyPose does not clamp)
+    const muscles = { "leftUpperArm.flexion": 60, "leftLowerArm.flexion": 45, "leftLowerArm.twist": 150 };
+    const m = createBoxman(P);
+    const rest = restOf(m);
+    applyPose(m, muscles);
+    const det = synth(m, rest, { hands: true });
+    const fit = fitPose(det, { profile: P, limits: m.effective.limits, rest });
+    expect(fit.warnings).toEqual(["leftLowerArm.twist: 150° → 90°（可動域でクランプ）"]);
+    expect(fit.muscles["leftLowerArm.twist"]).toBe(90);
+    // the hand does not try to make up the roll with its flexion and deviation: it only bends a little, as the
+    // middle knuckle sits ~7° off the forearm's line and the roll is 60° short
+    expect(Math.abs(fit.muscles["leftHand.flexion"] ?? 0)).toBeLessThan(10);
+    expect(Math.abs(fit.muscles["leftHand.deviation"] ?? 0)).toBeLessThan(10);
+    // and still points along the palm: the middle finger's knuckle is where it was
+    const before = wp(m, "leftMiddleProximal");
+    applyPose(m, fit.muscles, fit.root);
+    m.scene.updateMatrixWorld(true);
+    const after = wp(m, "leftMiddleProximal");
+    expect(Math.hypot(after[0] - before[0], after[1] - before[1], after[2] - before[2])).toBeLessThan(3e-3);
+  });
+});
+
 describe("image pose: expressions and lookAt (§7.3)", () => {
   it("maps the blendshapes to the presets", () => {
     const { expressions, look } = faceExpressions({

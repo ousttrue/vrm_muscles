@@ -291,10 +291,21 @@ export function assignHands(det: Detection): Partial<Record<Side, number>> {
   return out;
 }
 
+/** A clamp by more than this (degrees) is reported. */
+export const CLAMP_WARN_DEG = 5;
+
 class Fitter {
   readonly world = new Map<string, Quat>();
   readonly muscles: Record<string, number> = {};
+  /** Muscles clamped by more than CLAMP_WARN_DEG (in the order met). */
+  readonly clamped: Array<{ name: string; wantedDeg: number; deg: number }> = [];
   constructor(readonly input: FitInput) {}
+
+  private clamp(name: string, v: number, lim: MuscleLimit): number {
+    const c = clampDeg(v, lim);
+    if (Math.abs(v - c) > CLAMP_WARN_DEG) this.clamped.push({ name, wantedDeg: v, deg: c });
+    return c;
+  }
 
   rest(bone: string): Vec3 {
     const p = this.input.rest.get(bone);
@@ -308,8 +319,9 @@ class Fitter {
     const p = PARENT[bone];
     return (p && this.world.get(p)) || (p ? this.parentWorld(p) : QUAT_IDENTITY);
   }
-  /** Set a bone's local rotation as near as its (enabled, clamped) muscles can. */
-  setLocal(bone: string, q: Quat) {
+  /** Set a bone's local rotation as near as its (enabled, clamped) muscles can. Returns the muscles clamped (any amount). */
+  setLocal(bone: string, q: Quat): string[] {
+    const clamped: string[] = [];
     const def = this.input.profile.boneMap.get(bone);
     let actual: Quat = QUAT_IDENTITY;
     if (def) {
@@ -319,28 +331,28 @@ class Fitter {
         const lim = this.input.limits.get(m.name);
         const v = values[m.name] ?? 0;
         if (!lim) continue;
-        const c = clampDeg(v, lim);
+        const c = this.clamp(m.name, v, lim);
+        if (c !== v) clamped.push(m.name);
         kept[m.name] = c;
         if (Math.abs(c) >= 0.05) this.muscles[m.name] = Math.round(c * 10) / 10;
       }
       actual = boneRotation(def, kept);
     }
     this.world.set(bone, quatMul(this.parentWorld(bone), actual));
+    return clamped;
   }
-  setWorld(bone: string, q: Quat) {
-    this.setLocal(bone, quatMul(quatConjugate(this.parentWorld(bone)), q));
+  setWorld(bone: string, q: Quat): string[] {
+    return this.setLocal(bone, quatMul(quatConjugate(this.parentWorld(bone)), q));
   }
   /**
    * Point a bone: its rest direction to `dir`; with a reference (rest `restRef`, seen `ref`) the roll
    * follows it, else the shortest swing from the parent's frame.
    */
-  aim(bone: string, restDir: Vec3, dir: Vec3, restRef?: Vec3, ref?: Vec3) {
-    if (restRef && ref) {
-      this.setWorld(bone, frameRotation(restDir, restRef, dir, ref));
-    } else {
-      this.setLocal(bone, quatFromTo(restDir, quatRotate(quatConjugate(this.parentWorld(bone)), dir)));
-    }
+  aim(bone: string, restDir: Vec3, dir: Vec3, restRef?: Vec3, ref?: Vec3): string[] {
+    if (restRef && ref) return this.setWorld(bone, frameRotation(restDir, restRef, dir, ref));
+    return this.setLocal(bone, quatFromTo(restDir, quatRotate(quatConjugate(this.parentWorld(bone)), dir)));
   }
+
   /**
    * Give the `to` side's bones the `from` side's muscle values (same values = mirror pose), clamped to the
    * `to` side's limits. `bones`: names without the side, parents first.
@@ -354,7 +366,7 @@ class Fitter {
         const lim = this.input.limits.get(m.name);
         const v = this.muscles[`${from}${m.name.slice(to.length)}`];
         if (!lim || v === undefined) continue;
-        const c = clampDeg(v, lim);
+        const c = this.clamp(m.name, v, lim);
         kept[m.name] = c;
         if (Math.abs(c) >= 0.05) this.muscles[m.name] = c;
       }
@@ -444,8 +456,13 @@ export function fitPose(det: Detection, input: FitInput): FitResult {
     // forearm's XY plane, so the forearm's roll is the one that puts it there
     const restFore = f.restDir(b("LowerArm"), b("Hand"));
     const handY = handRot && quatRotate(handRot, Y);
-    f.aim(b("LowerArm"), restFore, fore, cross(restFore, Y), handY && perpendicular(cross(fore, handY), fore));
-    if (palm && handRot) f.setWorld(b("Hand"), handRot);
+    const foreClamped = f.aim(b("LowerArm"), restFore, fore, cross(restFore, Y), handY && perpendicular(cross(fore, handY), fore));
+    // the hand cannot roll (flexion and deviation only): when the forearm's twist was cut by its limit, the
+    // hand only points where the palm points instead of chasing the rest of the roll
+    if (palm && handRot) {
+      if (foreClamped.includes(`${b("LowerArm")}.twist`)) f.aim(b("Hand"), restPalm, palm);
+      else f.setWorld(b("Hand"), handRot);
+    }
     if (!hand) continue;
     for (const [finger, segs, idx] of FINGER_LM) {
       segs.forEach((seg, i) => {
@@ -494,6 +511,7 @@ export function fitPose(det: Detection, input: FitInput): FitResult {
   const root = { position: [0, restHips[1] - (lowest ?? 0), 0] as Vec3, rotation: hipsRot };
 
   const { expressions, look } = det.face ? faceExpressions(det.face.blendshapes) : { expressions: {}, look: undefined };
+  for (const c of f.clamped) warnings.push(`${c.name}: ${c.wantedDeg.toFixed(0)}° → ${c.deg.toFixed(0)}°（可動域でクランプ）`);
   return { muscles: f.muscles, root, expressions, ...(look ? { look } : {}), hands, warnings };
 }
 
