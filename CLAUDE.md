@@ -23,6 +23,8 @@ GitHub Pages に静的サイトとしてホストする（サーバー処理な�
 - 例外: `lowerarm_twist.html` は仕様外の実験ページ（`lowerarm_twist/README.md`）。プロファイル
   `src/profile/synkai.lowerarm_twist-0.1.json`（default の lowerArm.twist を新ボーン `{side}LowerArmTwist` へ移したもの）を使う。
   標準版（`index.html`、synkai.default/0.1）の挙動は変えない。VRM 向けの出力ではひねりを Hand に畳み込む（`src/muscles/twist.ts`）。
+- 例外: `thumb3dof.html` も仕様外の実験ページ（`tpose_muscle/thumb.md`）。プロファイル
+  `src/profile/synkai.thumb3dof-0.1.json`（default の {side}ThumbMetacarpal に twist を 3 つ目＝最内として足したもの、計 91）を使う。
 
 ## 仕様の要点（実装で絶対に守ること）
 

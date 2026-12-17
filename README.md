@@ -6,6 +6,7 @@ VRM Humanoid のポーズ表現を検証するためのリポジトリです。2
 | --- | --- | --- |
 | [`tpose_muscle/`](tpose_muscle/README.md) | glTF 拡張 `SYNKAI_tpose_muscles`（Draft 0.1）。T-Pose を 0° とするマッスルでポーズを表す。仕様書と WebGL デモの説明 | https://ousttrue.github.io/vrm_muscles/ |
 | [`lowerarm_twist/`](lowerarm_twist/README.md) | 前腕のねじりを受け持つボーン `lowerarm_twist` の提案。VRM では VRMC_node_constraint による代替を自動で設定 | https://ousttrue.github.io/vrm_muscles/lowerarm_twist.html |
+| [`tpose_muscle/thumb.md`](tpose_muscle/thumb.md) | 親指の問題（保留中）。ThumbMetacarpal に対立のねじれを足した 3 自由度版の実験 | https://ousttrue.github.io/vrm_muscles/thumb3dof.html |
 | [`boxman/`](boxman/README.md) | 箱でできた人形（box マン）の仕様。パラメーターや VRM から作り、pose・expression・lookAt を表す | https://ousttrue.github.io/vrm_muscles/boxman.html |
 
 ## 開発

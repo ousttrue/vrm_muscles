@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { defaultProfile, lowerarmTwistProfile } from "../src/muscles";
+import { defaultProfile, lowerarmTwistProfile, thumb3dofProfile } from "../src/muscles";
 import { boneEn, boneJa, boneLabel, muscleJa } from "../src/ui/ja";
 
 describe("Japanese names", () => {
-  for (const p of [defaultProfile, lowerarmTwistProfile]) {
+  for (const p of [defaultProfile, lowerarmTwistProfile, thumb3dofProfile]) {
     it(`covers every bone and muscle of ${p.id}`, () => {
       for (const b of p.bones) expect(boneJa(b.bone), b.bone).toBeTruthy();
       for (const name of p.muscleNames) expect(muscleJa(name), name).toBeTruthy();

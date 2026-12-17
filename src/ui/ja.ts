@@ -155,6 +155,8 @@ const MUSCLE_JA: Readonly<Record<string, Readonly<Record<string, MuscleJa>>>> = 
   ThumbMetacarpal: {
     spread: { term: "外転", positive: "人差し指から離れる" },
     curl: FINGER_CURL,
+    // only in the thumb3dof experiment (tpose_muscle/thumb.md)
+    twist: { term: "回内（対立）", positive: "指腹が他の指へ向く" },
   },
   IndexProximal: { spread: { term: "外転", positive: "中指から離れる" }, curl: FINGER_CURL },
   MiddleProximal: { spread: { term: "外転", positive: "親指側へ" }, curl: FINGER_CURL },

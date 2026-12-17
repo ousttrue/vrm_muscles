@@ -1,6 +1,7 @@
 import { axisMirrorX, length, type Vec3 } from "./math";
 import defaultProfileJson from "../profile/synkai.default-0.1.json";
 import lowerarmTwistProfileJson from "../profile/synkai.lowerarm_twist-0.1.json";
+import thumb3dofProfileJson from "../profile/synkai.thumb3dof-0.1.json";
 
 /** Shape of src/profile/*.json (midline + left side only). */
 export interface ProfileJson {
@@ -114,6 +115,13 @@ export const defaultProfile: Profile = buildProfile(defaultProfileJson as Profil
  */
 export const LOWERARM_TWIST_PROFILE_ID = "synkai.lowerarm_twist/0.1";
 export const lowerarmTwistProfile: Profile = buildProfile(lowerarmTwistProfileJson as ProfileJson);
+
+/**
+ * Experimental variant for tpose_muscle/thumb.md (not part of the spec): {left,right}ThumbMetacarpal
+ * gets a 3rd muscle, twist (opposition) about the thumb's long axis, innermost.
+ */
+export const THUMB3DOF_PROFILE_ID = "synkai.thumb3dof/0.1";
+export const thumb3dofProfile: Profile = buildProfile(thumb3dofProfileJson as ProfileJson);
 
 /** Per-model overrides from the SYNKAI_tpose_muscles glTF extension (and missing bones). */
 export interface ModelOverrides {

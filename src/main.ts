@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { defaultProfile, LOWERARM_TWIST_PROFILE_ID, lowerarmTwistProfile } from "./muscles/profile";
+import { defaultProfile, LOWERARM_TWIST_PROFILE_ID, lowerarmTwistProfile, THUMB3DOF_PROFILE_ID, thumb3dofProfile } from "./muscles/profile";
 import { twistBones } from "./muscles/twist";
 import {
   defaultContext,
@@ -23,8 +23,10 @@ import { PRESETS } from "./ui/presets";
 import { boneLabel } from "./ui/ja";
 import type { Quat, Vec3 } from "./muscles/math";
 
-// The page picks the profile: index.html = synkai.default/0.1, lowerarm_twist.html = the lowerarm_twist experiment.
-const profile = document.body.dataset.profile === LOWERARM_TWIST_PROFILE_ID ? lowerarmTwistProfile : defaultProfile;
+// The page picks the profile: index.html = synkai.default/0.1, lowerarm_twist.html = the lowerarm_twist experiment,
+// thumb3dof.html = the 3-DOF thumb experiment.
+const PAGE_PROFILES: Readonly<Record<string, typeof defaultProfile>> = { [LOWERARM_TWIST_PROFILE_ID]: lowerarmTwistProfile, [THUMB3DOF_PROFILE_ID]: thumb3dofProfile };
+const profile = PAGE_PROFILES[document.body.dataset.profile ?? ""] ?? defaultProfile;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const viewport = $("viewport");

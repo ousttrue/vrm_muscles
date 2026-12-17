@@ -123,5 +123,5 @@ JSON:
 ## 既知の制約
 
 - upperArm の flexion ±90° 付近で gimbal lock が起きます（仕様どおり）。
-- 親指は軸の定義に未解決の問題があり、検討を保留しています（[thumb.md](thumb.md)）。
+- 親指は軸の定義に未解決の問題があり、検討を保留しています（[thumb.md](thumb.md)）。ThumbMetacarpal に twist を足した 3 自由度版の実験ページ（`thumb3dof.html`）があります。
 - 目は lookAt、口は expression の領分のため扱いません。
