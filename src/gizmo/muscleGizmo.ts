@@ -113,9 +113,8 @@ export class MuscleGizmo {
   private selected: BoneDef | undefined;
   private rings: Ring[] = [];
   private readonly root = new THREE.Group();
-  private readonly joints: THREE.Points;
-  /** Selectable joints: bones with enabled muscles, plus "hips" (root). */
-  private jointBones: string[] = [];
+  /** Selectable bones: bones with enabled muscles, plus "hips" (root). Picked by the model's pickBone. */
+  private selectable: string[] = [];
   private selectedName: string | undefined;
   private hover: Ring | undefined;
   private drag:
@@ -128,14 +127,6 @@ export class MuscleGizmo {
   constructor(private readonly opt: MuscleGizmoOptions) {
     this.root.renderOrder = 1000;
     opt.scene.add(this.root);
-    const jg = new THREE.BufferGeometry();
-    this.joints = new THREE.Points(
-      jg,
-      new THREE.PointsMaterial({ size: 9, sizeAttenuation: false, color: 0xffd866, depthTest: false, transparent: true, opacity: 0.85 }),
-    );
-    this.joints.renderOrder = 999;
-    this.joints.frustumCulled = false;
-    opt.scene.add(this.joints);
 
     this.labelLayer = document.createElement("div");
     this.labelLayer.className = "gizmo-labels";
@@ -154,11 +145,10 @@ export class MuscleGizmo {
 
   setModel(model: LoadedModel | undefined): void {
     this.model = model;
-    this.jointBones = model
+    this.selectable = model
       ? model.effective.profile.bones.filter((b) => this.node(b.bone) && b.muscles.some((m) => model.effective.limits.has(m.name))).map((b) => b.bone)
       : [];
-    if (model && this.node("hips")) this.jointBones.unshift("hips");
-    this.joints.geometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(this.jointBones.length * 3), 3));
+    if (model && this.node("hips")) this.selectable.unshift("hips");
     this.select(undefined);
   }
 
@@ -285,17 +275,6 @@ export class MuscleGizmo {
   /** Call every frame after the pose has been applied (and vrm.update). */
   update(): void {
     const model = this.model;
-    // joints
-    const pos = this.joints.geometry.getAttribute("position") as THREE.BufferAttribute | undefined;
-    if (model && pos) {
-      const w = new THREE.Vector3();
-      this.jointBones.forEach((b, i) => {
-        this.node(b)!.getWorldPosition(w);
-        pos.setXYZ(i, w.x, w.y, w.z);
-      });
-      pos.needsUpdate = true;
-    }
-    this.joints.visible = !!model;
     if (!model || !this.selected) return;
 
     const node = this.node(this.selected.bone);
@@ -398,24 +377,10 @@ export class MuscleGizmo {
     return best;
   }
 
-  private pickJoint(px: THREE.Vector2): string | undefined {
-    let best: string | undefined;
-    let bestD = PICK_PX + 2;
-    const w = new THREE.Vector3();
-    for (const b of this.jointBones) {
-      const d = this.toScreen(this.node(b)!.getWorldPosition(w)).distanceTo(px);
-      if (d < bestD) {
-        bestD = d;
-        best = b;
-      }
-    }
-    return best;
-  }
-
   /** A selectable bone whose geometry is under the pointer (models that support pickBone). */
   private pickBody(px: THREE.Vector2): string | undefined {
     const bone = this.model?.pickBone?.(this.ray(px));
-    return bone && this.jointBones.includes(bone) ? bone : undefined;
+    return bone && this.selectable.includes(bone) ? bone : undefined;
   }
 
   /** Signed angle (rad) of the pointer around the ring axis, measured from the reference direction. */
@@ -471,11 +436,11 @@ export class MuscleGizmo {
       this.opt.onDragState?.(true);
       return;
     }
-    const joint = this.pickJoint(px) ?? this.pickBody(px);
-    if (joint) {
+    const bone = this.pickBody(px);
+    if (bone) {
       e.stopPropagation();
       e.preventDefault();
-      this.select(joint === this.selectedName ? undefined : joint);
+      this.select(bone === this.selectedName ? undefined : bone);
     } else if (this.selectedName) {
       // left click on the background: deselect (the root gizmo's handles stop the event before this)
       this.select(undefined);
@@ -487,7 +452,7 @@ export class MuscleGizmo {
     const d = this.drag;
     if (!d) {
       this.hover = this.pickRing(px);
-      const bone = this.hover ? undefined : (this.pickJoint(px) ?? this.pickBody(px));
+      const bone = this.hover ? undefined : this.pickBody(px);
       this.setHoverBone(bone, px);
       this.opt.dom.style.cursor = this.hover || bone ? "pointer" : "";
       return;
