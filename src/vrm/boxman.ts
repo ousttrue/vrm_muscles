@@ -25,6 +25,9 @@ const SIDES = [
 ] as const;
 const HAND_X = 0.66;
 const ARM_Y = 1.36;
+const LOWER_ARM_X = 0.42;
+/** lowerarm_twist: halfway along the forearm. */
+const TWIST_X = (LOWER_ARM_X + HAND_X) / 2;
 const FINGER_Z: Record<string, number> = { Index: 0.03, Middle: 0.01, Ring: -0.01, Little: -0.03 };
 const FINGER_SEGMENTS = [0.035, 0.025, 0.02];
 const THUMB_DIR: V3 = [Math.SQRT1_2, 0, Math.SQRT1_2];
@@ -44,8 +47,11 @@ const COLORS = {
   joint: [0.05, 0.05, 0.055],
 } as const;
 
-/** VRM 1.0 humanoid parent of each bone (parents listed before children). */
-function boneParents(): Array<[string, string | null]> {
+/**
+ * VRM 1.0 humanoid parent of each bone (parents listed before children).
+ * With `twist` (profile synkai.lowerarm_twist/0.1), {side}LowerArmTwist sits between LowerArm and Hand.
+ */
+function boneParents(twist = false): Array<[string, string | null]> {
   const out: Array<[string, string | null]> = [
     ["hips", null],
     ["spine", "hips"],
@@ -63,8 +69,9 @@ function boneParents(): Array<[string, string | null]> {
       [`${side}Shoulder`, "upperChest"],
       [`${side}UpperArm`, `${side}Shoulder`],
       [`${side}LowerArm`, `${side}UpperArm`],
-      [`${side}Hand`, `${side}LowerArm`],
     );
+    if (twist) out.push([`${side}LowerArmTwist`, `${side}LowerArm`], [`${side}Hand`, `${side}LowerArmTwist`]);
+    else out.push([`${side}Hand`, `${side}LowerArm`]);
     for (const f of FINGERS) {
       const segs = f === "Thumb" ? ["Metacarpal", "Proximal", "Distal"] : ["Proximal", "Intermediate", "Distal"];
       let parent = `${side}Hand`;
@@ -78,7 +85,7 @@ function boneParents(): Array<[string, string | null]> {
 }
 
 /** T-Pose world position of every bone (base shape). */
-function boneHeads(): Map<string, V3> {
+function boneHeads(twist = false): Map<string, V3> {
   const h = new Map<string, V3>([
     ["hips", [0, 0.95, 0]],
     ["spine", [0, 1.05, 0]],
@@ -94,7 +101,8 @@ function boneHeads(): Map<string, V3> {
     h.set(`${side}Toes`, [s * 0.09, 0.02, 0.12]);
     h.set(`${side}Shoulder`, [s * 0.02, ARM_Y, 0]);
     h.set(`${side}UpperArm`, [s * 0.16, ARM_Y, 0]);
-    h.set(`${side}LowerArm`, [s * 0.42, ARM_Y, 0]);
+    h.set(`${side}LowerArm`, [s * LOWER_ARM_X, ARM_Y, 0]);
+    if (twist) h.set(`${side}LowerArmTwist`, [s * TWIST_X, ARM_Y, 0]);
     h.set(`${side}Hand`, [s * HAND_X, ARM_Y, 0]);
     for (const [finger, z] of Object.entries(FINGER_Z)) {
       let x = HAND_X + 0.08;
@@ -130,7 +138,12 @@ function boneTails(h: Map<string, V3>): Map<string, V3> {
     t.set(`${side}Toes`, [s * 0.09, 0.02, 0.18]);
     t.set(`${side}Shoulder`, g(`${side}UpperArm`));
     t.set(`${side}UpperArm`, g(`${side}LowerArm`));
-    t.set(`${side}LowerArm`, g(`${side}Hand`));
+    if (h.has(`${side}LowerArmTwist`)) {
+      t.set(`${side}LowerArm`, g(`${side}LowerArmTwist`));
+      t.set(`${side}LowerArmTwist`, g(`${side}Hand`));
+    } else {
+      t.set(`${side}LowerArm`, g(`${side}Hand`));
+    }
     t.set(`${side}Hand`, g(`${side}MiddleProximal`));
     for (const f of FINGERS) {
       const segs = f === "Thumb" ? ["Metacarpal", "Proximal", "Distal"] : ["Proximal", "Intermediate", "Distal"];
@@ -239,17 +252,26 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
   // hover (yellow) / selection (pink) wireframes on the bone's box, as in vrm-pose
   const boxes = new Map<string, THREE.Mesh>();
   const outlines = new BoxOutlines(boxes, false);
-  const effective = applyOverrides(profile, { presentBones: new Set(boneParents().map(([b]) => b)) });
-  const baseHeads = boneHeads();
+  const twist = profile.boneMap.has("leftLowerArmTwist");
+  const parents = boneParents(twist);
+  const effective = applyOverrides(profile, { presentBones: new Set(parents.map(([b]) => b)) });
+  const baseHeads = boneHeads(twist);
   const baseTails = boneTails(baseHeads);
   const heads = new Map([...baseHeads].map(([b, p]) => [b, shape.point(b, p)] as const));
   const tails = new Map([...baseTails].map(([b, p]) => [b, shape.point(b, p)] as const));
+
+  // Length that sets a bone's box width: the split forearm (lowerarm_twist) keeps the whole forearm's width.
+  const widthLength = (bone: string) => {
+    const side = bone.startsWith("left") ? "left" : "right";
+    if (twist && /^(left|right)LowerArm(Twist)?$/.test(bone)) return len(sub(baseHeads.get(`${side}Hand`)!, baseHeads.get(`${side}LowerArm`)!));
+    return len(sub(baseTails.get(bone)!, baseHeads.get(bone)!));
+  };
 
   // ball radius at each bone's head
   const balls = new Map<string, number>();
   for (const [bone] of tails) {
     const length = len(sub(baseTails.get(bone)!, baseHeads.get(bone)!));
-    const half = halfWidth(bone, length);
+    const half = halfWidth(bone, widthLength(bone));
     balls.set(bone, Math.min(half * BALL_SIZE, length * BALL_MAX, BALL_LIMIT) * shape.width(bone));
   }
   const ballAt = (p: V3) => {
@@ -293,7 +315,7 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
   };
 
   const nodes = new Map<string, THREE.Object3D>();
-  for (const [bone, parent] of boneParents()) {
+  for (const [bone, parent] of parents) {
     const head = heads.get(bone)!;
     const tail = tails.get(bone)!;
     const node = new THREE.Object3D();
@@ -304,8 +326,7 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
     nodes.set(bone, node);
 
     const side = bone.startsWith("left") ? "left" : bone.startsWith("right") ? "right" : "center";
-    const baseLen = len(sub(baseTails.get(bone)!, baseHeads.get(bone)!));
-    const half = halfWidth(bone, baseLen) * shape.width(bone);
+    const half = halfWidth(bone, widthLength(bone)) * shape.width(bone);
     // the box starts at the head ball's center and ends a gap before the tail ball
     const span = sub(tail, head);
     const length = len(span);

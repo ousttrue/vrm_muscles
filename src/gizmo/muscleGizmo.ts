@@ -58,7 +58,8 @@ function childCandidates(bone: string): string[] {
     neck: ["head"],
     Shoulder: [s("UpperArm")],
     UpperArm: [s("LowerArm")],
-    LowerArm: [s("Hand")],
+    LowerArm: [s("LowerArmTwist"), s("Hand")], // LowerArmTwist: lowerarm_twist experiment only
+    LowerArmTwist: [s("Hand")],
     Hand: [s("MiddleProximal"), s("IndexProximal")],
     UpperLeg: [s("LowerLeg")],
     LowerLeg: [s("Foot")],

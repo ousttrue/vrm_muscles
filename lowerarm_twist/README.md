@@ -23,3 +23,36 @@
 代替となる constraint の具体的な組み方は、複数ありうるかもしれません。
 
 あわせて、この代替方法が UniVRM の実装で正しく動くことを確かめ、サンプルの VRM モデルを示せれば、実用的な提案になると考えています。
+
+## デモ
+
+**https://ousttrue.github.io/vrm_muscles/lowerarm_twist.html**（標準版のデモと同じ操作です）
+
+標準版との違いは、前腕のひねりを持つボーン `{left,right}LowerArmTwist` を LowerArm と Hand の間に足したことだけです。
+プロファイルは `synkai.default/0.1` を変えた実験用の [`synkai.lowerarm_twist/0.1`](../src/profile/synkai.lowerarm_twist-0.1.json) です。仕様（`SYNKAI_humanoid_muscles`）の一部ではありません。
+
+- `leftLowerArm` は flexion だけを持ち、twist は `leftLowerArmTwist.twist`（軸 +X、-90〜90°）に移ります。マッスルの数は 89 のままです。
+- ポーズ表記では `leftLowerArmTwist twist=60` や `both.LowerArmTwist twist=60` のように書きます。
+
+### box マン
+
+前腕を 2 本に分けます（肘〜中点が LowerArm、中点〜手首が LowerArmTwist）。ひねると前腕の先半分と手が回ります。
+
+### VRM：VRMC_node_constraint-1.0 による代替
+
+VRM Humanoid にはこのボーンがありません。そこで VRM を読み込むと、モデルが持つべき代替設定を次のように自動で作ります。
+
+1. **ノードの追加**：raw の LowerArm の子として、LowerArm と Hand の中点に補助ボーン `<side>LowerArmTwist` を足します。レスト時のワールド回転はモデル座標系に合わせるので、ローカルの X 軸がひねりの軸になります。
+2. **ウェイトの配分**：LowerArm に乗っている前腕の頂点ウェイトの一部を補助ボーンへ移します。移す割合は肘で 0、手首で全部とし、その間は直線的に増やします（バインドポーズでの肘→手首方向の位置で決めます）。
+3. **constraint**：補助ボーンに roll constraint（source = Hand、rollAxis = X、weight = 1）を付けます。手のひねり（roll）を補助ボーンが写すので、前腕の皮膚が肘から手首へ徐々にねじれます。
+
+ひねりの値そのものは、VRM 向けの形では Hand の回転に畳み込みます（`q_hand' = q_twist * q_hand`）。手のワールド回転は、ボーンを足した場合と一致します。
+`.vrma` の保存もこの形で、`LowerArmTwist` は出力しません。読み込むときは、手の回転を twist / flexion / deviation の 3 自由度として分解し直します。
+
+画面右の「lowerarm_twist の代替セットアップ」に、作ったノードと、各ノードが glTF で持つことになる `VRMC_node_constraint` の JSON を表示します。
+
+注意：
+
+- 設定はブラウザ内で読み込んだモデルにだけ行います。VRM ファイルとしての書き出しはまだできません。
+- 手首を曲げた状態でひねると、roll constraint が取り出す roll（swing-twist 分解）は twist の値と一致しません。これは constraint 方式の性質です。
+- モデルがすでに持っているひねり補助ボーンや constraint は考慮しません。

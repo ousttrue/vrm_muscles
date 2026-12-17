@@ -12,6 +12,8 @@ import { assignMuscle, type PoseContext } from "../pose/pose";
 import type { PoseRoot } from "../pose/pose";
 import type { Diagnostic } from "../pose/pose";
 import { readMuscleExtension, type MuscleExtension } from "./extension";
+import { foldedChildDef, foldTwist, isTwistBone, twistBones } from "../muscles/twist";
+import { setupLowerArmTwist, type LowerArmTwistRig } from "./lowerarmTwist";
 
 /** A posable humanoid: a loaded VRM, or the built-in box man. */
 export interface LoadedModel {
@@ -46,6 +48,8 @@ export interface LoadedModel {
   /** Rest-pose local position of the normalized hips (used when a pose omits root.position). */
   restHipsPosition: THREE.Vector3;
   diagnostics: Diagnostic[];
+  /** VRM with the lowerarm_twist profile: the generated helper nodes / constraints. */
+  lowerArmTwist?: LowerArmTwistRig;
 }
 
 export async function loadVrmFromFile(file: File, profile: Profile): Promise<LoadedModel> {
@@ -80,16 +84,23 @@ export async function loadVrmFromUrl(url: string, profile: Profile): Promise<Loa
   const extension = readMuscleExtension(gltf.parser.json, profile);
   diagnostics.push(...extension.diagnostics);
 
+  // lowerarm_twist profile: add the helper nodes, skin weights and roll constraints (at rest)
+  const lowerArmTwist =
+    twistBones(profile).length > 0
+      ? setupLowerArmTwist(vrm, profile, (o) => gltf.parser.associations.get(o)?.nodes)
+      : undefined;
+
+  const getBoneNode = (bone: string) =>
+    lowerArmTwist?.getBoneNode(bone) ?? vrm.humanoid.getNormalizedBoneNode(bone as VRMHumanBoneName);
   const presentBones = new Set<string>();
   for (const b of profile.bones) {
-    if (vrm.humanoid.getNormalizedBoneNode(b.bone as VRMHumanBoneName)) presentBones.add(b.bone);
+    if (getBoneNode(b.bone)) presentBones.add(b.bone);
   }
   const effective = applyOverrides(profile, { ...extension.overrides, presentBones });
   for (const w of effective.warnings) diagnostics.push({ severity: "warning", message: w });
 
   const hips = vrm.humanoid.getNormalizedBoneNode("hips");
   const restHipsPosition = hips ? hips.position.clone() : new THREE.Vector3();
-  const getBoneNode = (bone: string) => vrm.humanoid.getNormalizedBoneNode(bone as VRMHumanBoneName);
   // invisible box man fitted to this skeleton, for picking (built at rest, right after loading)
   const pick = createPickBoxes(["hips", ...profile.bones.map((b) => b.bone)], getBoneNode, vrm.scene);
   return {
@@ -99,7 +110,7 @@ export async function loadVrmFromUrl(url: string, profile: Profile): Promise<Loa
     pickBone: (ray) => pick.pickBone(ray),
     setHover: (bone) => pick.setHover(bone),
     setSelected: (bone) => pick.setSelected(bone),
-    update: (dt) => vrm.update(dt),
+    update: lowerArmTwist ? (dt) => lowerArmTwist.update(() => vrm.update(dt)) : (dt) => vrm.update(dt),
     dispose: () => {
       pick.dispose();
       VRMUtils.deepDispose(vrm.scene);
@@ -110,6 +121,7 @@ export async function loadVrmFromUrl(url: string, profile: Profile): Promise<Loa
     turnedY180: vrm0,
     restHipsPosition,
     diagnostics,
+    ...(lowerArmTwist ? { lowerArmTwist } : {}),
   };
 }
 
@@ -155,7 +167,8 @@ export function applyPose(model: LoadedModel, values: MuscleValues, root?: PoseR
  */
 export function vrmaSkeleton(model: LoadedModel): VrmaBone[] {
   const toSpec = (v: THREE.Vector3): Vec3 => (model.turnedY180 ? vecTurnY180([v.x, v.y, v.z]) : [v.x, v.y, v.z]);
-  const names = ["hips", ...model.effective.profile.bones.map((b) => b.bone)];
+  // twist bones (lowerarm_twist) are not VRM humanoid bones: their offset goes to the child (hand)
+  const names = ["hips", ...model.effective.profile.bones.map((b) => b.bone).filter((b) => !isTwistBone(b))];
   const nodeToBone = new Map<THREE.Object3D, string>();
   for (const n of names) {
     const node = model.getBoneNode(n);
@@ -190,8 +203,9 @@ export function vrmaSkeleton(model: LoadedModel): VrmaBone[] {
 /** Current pose as a .vrma (one keyframe). Disabled muscles / absent bones are 0°. */
 export function exportVrma(model: LoadedModel, values: MuscleValues, root?: PoseRoot): ArrayBuffer {
   const enabled = (name: string) => model.effective.limits.has(name);
-  const rotations = new Map<string, Quat>();
+  let rotations = new Map<string, Quat>();
   for (const b of model.effective.profile.bones) rotations.set(b.bone, boneRotation(b, values, enabled));
+  rotations = foldTwist(model.effective.profile, rotations); // lowerarm_twist: twist goes into the hand
   rotations.set("hips", root?.rotation ?? [0, 0, 0, 1]);
   const skeleton = vrmaSkeleton(model);
   return buildVrma(skeleton, { rotations, hipsTranslation: root?.position ?? skeleton[0]!.translation });
@@ -207,10 +221,13 @@ export function poseFromVrma(model: LoadedModel, buf: ArrayBuffer, prev: MuscleV
   const diagnostics: Diagnostic[] = frame.warnings.map((message) => ({ severity: "warning", message }));
   const ctx: PoseContext = { profile: model.effective.profile, limits: model.effective.limits };
   const muscles: Record<string, number> = {};
+  // lowerarm_twist: the .vrma hand rotation carries the twist; read it as twist + hand muscles
+  const folded = new Map(twistBones(model.effective.profile).map((t) => [t.child, foldedChildDef(model.effective.profile, t)]));
   for (const b of model.effective.profile.bones) {
+    if (isTwistBone(b.bone)) continue;
     const q = frame.rotations.get(b.bone);
     if (!q || !model.getBoneNode(b.bone)) continue;
-    const res = decomposeBone(b, q, prev);
+    const res = decomposeBone(folded.get(b.bone) ?? b, q, prev);
     if (res.residualDeg > 1) {
       diagnostics.push({ severity: "warning", message: `${b.bone}: ${res.residualDeg.toFixed(1)}° of rotation cannot be represented by its muscles and was dropped` });
     }

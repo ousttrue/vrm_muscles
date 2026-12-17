@@ -1,0 +1,95 @@
+{
+  "id": "synkai.lowerarm_twist/0.1",
+  "specVersion": "0.1",
+  "note": "Midline and left side only. Right-side axes are derived from left: (x, y, z) -> (x, -y, -z). Muscles are listed in gimbal order (first = outermost). Angles in degrees. Experimental variant of synkai.default/0.1 (see lowerarm_twist/README.md): the forearm twist moves from leftLowerArm to the added bone leftLowerArmTwist (between leftLowerArm and leftHand); everything else is identical.",
+  "bones": [
+    { "bone": "spine", "side": "center", "muscles": [
+      { "name": "flexion",  "axis": [1, 0, 0],  "min": -30, "max": 40 },
+      { "name": "lateral",  "axis": [0, 0, -1], "min": -30, "max": 30 },
+      { "name": "rotation", "axis": [0, 1, 0],  "min": -30, "max": 30 } ] },
+    { "bone": "chest", "side": "center", "muscles": [
+      { "name": "flexion",  "axis": [1, 0, 0],  "min": -20, "max": 20 },
+      { "name": "lateral",  "axis": [0, 0, -1], "min": -20, "max": 20 },
+      { "name": "rotation", "axis": [0, 1, 0],  "min": -20, "max": 20 } ] },
+    { "bone": "upperChest", "side": "center", "muscles": [
+      { "name": "flexion",  "axis": [1, 0, 0],  "min": -15, "max": 15 },
+      { "name": "lateral",  "axis": [0, 0, -1], "min": -15, "max": 15 },
+      { "name": "rotation", "axis": [0, 1, 0],  "min": -15, "max": 15 } ] },
+    { "bone": "neck", "side": "center", "muscles": [
+      { "name": "flexion",  "axis": [1, 0, 0],  "min": -40, "max": 40 },
+      { "name": "lateral",  "axis": [0, 0, -1], "min": -30, "max": 30 },
+      { "name": "rotation", "axis": [0, 1, 0],  "min": -40, "max": 40 } ] },
+    { "bone": "head", "side": "center", "muscles": [
+      { "name": "flexion",  "axis": [1, 0, 0],  "min": -40, "max": 40 },
+      { "name": "lateral",  "axis": [0, 0, -1], "min": -30, "max": 30 },
+      { "name": "rotation", "axis": [0, 1, 0],  "min": -40, "max": 40 } ] },
+
+    { "bone": "leftShoulder", "side": "left", "muscles": [
+      { "name": "elevation",   "axis": [0, 0, 1],  "min": -15, "max": 30 },
+      { "name": "protraction", "axis": [0, -1, 0], "min": -15, "max": 15 } ] },
+    { "bone": "leftUpperArm", "side": "left", "muscles": [
+      { "name": "abduction", "axis": [0, 0, 1],  "min": -85, "max": 90 },
+      { "name": "flexion",   "axis": [0, -1, 0], "min": -60, "max": 135 },
+      { "name": "twist",     "axis": [1, 0, 0],  "min": -90, "max": 90 } ] },
+    { "bone": "leftLowerArm", "side": "left", "muscles": [
+      { "name": "flexion", "axis": [0, -1, 0], "min": 0,   "max": 150 } ] },
+    { "bone": "leftLowerArmTwist", "side": "left", "muscles": [
+      { "name": "twist",   "axis": [1, 0, 0],  "min": -90, "max": 90 } ] },
+    { "bone": "leftHand", "side": "left", "muscles": [
+      { "name": "flexion",   "axis": [0, 0, -1], "min": -70, "max": 80 },
+      { "name": "deviation", "axis": [0, -1, 0], "min": -30, "max": 20 } ] },
+
+    { "bone": "leftThumbMetacarpal", "side": "left", "muscles": [
+      { "name": "spread", "axis": [0, -1, 0], "min": -20, "max": 40 },
+      { "name": "curl",   "axis": [0.7071067811865476, 0, -0.7071067811865476], "min": -20, "max": 50 } ] },
+    { "bone": "leftThumbProximal", "side": "left", "muscles": [
+      { "name": "curl", "axis": [0.7071067811865476, 0, -0.7071067811865476], "min": -10, "max": 60 } ] },
+    { "bone": "leftThumbDistal", "side": "left", "muscles": [
+      { "name": "curl", "axis": [0.7071067811865476, 0, -0.7071067811865476], "min": -10, "max": 80 } ] },
+
+    { "bone": "leftIndexProximal", "side": "left", "muscles": [
+      { "name": "spread", "axis": [0, -1, 0], "min": -20, "max": 20 },
+      { "name": "curl",   "axis": [0, 0, -1], "min": -30, "max": 90 } ] },
+    { "bone": "leftIndexIntermediate", "side": "left", "muscles": [
+      { "name": "curl", "axis": [0, 0, -1], "min": -10, "max": 110 } ] },
+    { "bone": "leftIndexDistal", "side": "left", "muscles": [
+      { "name": "curl", "axis": [0, 0, -1], "min": -20, "max": 90 } ] },
+
+    { "bone": "leftMiddleProximal", "side": "left", "muscles": [
+      { "name": "spread", "axis": [0, -1, 0], "min": -20, "max": 20 },
+      { "name": "curl",   "axis": [0, 0, -1], "min": -30, "max": 90 } ] },
+    { "bone": "leftMiddleIntermediate", "side": "left", "muscles": [
+      { "name": "curl", "axis": [0, 0, -1], "min": -10, "max": 110 } ] },
+    { "bone": "leftMiddleDistal", "side": "left", "muscles": [
+      { "name": "curl", "axis": [0, 0, -1], "min": -20, "max": 90 } ] },
+
+    { "bone": "leftRingProximal", "side": "left", "muscles": [
+      { "name": "spread", "axis": [0, 1, 0],  "min": -20, "max": 20 },
+      { "name": "curl",   "axis": [0, 0, -1], "min": -30, "max": 90 } ] },
+    { "bone": "leftRingIntermediate", "side": "left", "muscles": [
+      { "name": "curl", "axis": [0, 0, -1], "min": -10, "max": 110 } ] },
+    { "bone": "leftRingDistal", "side": "left", "muscles": [
+      { "name": "curl", "axis": [0, 0, -1], "min": -20, "max": 90 } ] },
+
+    { "bone": "leftLittleProximal", "side": "left", "muscles": [
+      { "name": "spread", "axis": [0, 1, 0],  "min": -20, "max": 35 },
+      { "name": "curl",   "axis": [0, 0, -1], "min": -30, "max": 90 } ] },
+    { "bone": "leftLittleIntermediate", "side": "left", "muscles": [
+      { "name": "curl", "axis": [0, 0, -1], "min": -10, "max": 110 } ] },
+    { "bone": "leftLittleDistal", "side": "left", "muscles": [
+      { "name": "curl", "axis": [0, 0, -1], "min": -20, "max": 90 } ] },
+
+    { "bone": "leftUpperLeg", "side": "left", "muscles": [
+      { "name": "flexion",   "axis": [-1, 0, 0], "min": -30, "max": 120 },
+      { "name": "abduction", "axis": [0, 0, 1],  "min": -20, "max": 60 },
+      { "name": "twist",     "axis": [0, -1, 0], "min": -45, "max": 45 } ] },
+    { "bone": "leftLowerLeg", "side": "left", "muscles": [
+      { "name": "flexion", "axis": [1, 0, 0],  "min": 0,   "max": 150 },
+      { "name": "twist",   "axis": [0, -1, 0], "min": -20, "max": 20 } ] },
+    { "bone": "leftFoot", "side": "left", "muscles": [
+      { "name": "dorsiflexion", "axis": [-1, 0, 0], "min": -50, "max": 30 },
+      { "name": "inversion",    "axis": [0, 0, -1], "min": -20, "max": 35 } ] },
+    { "bone": "leftToes", "side": "left", "muscles": [
+      { "name": "flexion", "axis": [1, 0, 0], "min": -40, "max": 30 } ] }
+  ]
+}

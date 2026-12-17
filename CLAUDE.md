@@ -20,6 +20,9 @@ GitHub Pages に静的サイトとしてホストする（サーバー処理な�
 - マッスル定義（軸・gimbal 順・既定可動域）はコードに直書きせず、`src/profile/synkai.default-0.1.json` に置き、
   そこから読み込む。この JSON は仕様書の表から作る。
 - 仕様にない挙動を足したくなったら、勝手に実装せず「仕様の未決事項」として提案する。
+- 例外: `lowerarm_twist.html` は仕様外の実験ページ（`lowerarm_twist/README.md`）。プロファイル
+  `src/profile/synkai.lowerarm_twist-0.1.json`（default の lowerArm.twist を新ボーン `{side}LowerArmTwist` へ移したもの）を使う。
+  標準版（`index.html`、synkai.default/0.1）の挙動は変えない。VRM 向けの出力ではひねりを Hand に畳み込む（`src/muscles/twist.ts`）。
 
 ## 仕様の要点（実装で絶対に守ること）
 

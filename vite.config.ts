@@ -1,8 +1,18 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 // GitHub Pages serves the site under /<repo>/. Pass it via VITE_BASE (e.g. VITE_BASE=/vrm_muscles/).
 export default defineConfig({
   base: process.env.VITE_BASE ?? "/",
+  build: {
+    // two pages sharing src/main.ts: the standard demo and the lowerarm_twist experiment
+    rolldownOptions: {
+      input: {
+        main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        lowerarm_twist: fileURLToPath(new URL("./lowerarm_twist.html", import.meta.url)),
+      },
+    },
+  },
   test: {
     include: ["tests/**/*.test.ts"],
   },

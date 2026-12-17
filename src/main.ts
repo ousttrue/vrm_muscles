@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { defaultProfile } from "./muscles/profile";
+import { defaultProfile, LOWERARM_TWIST_PROFILE_ID, lowerarmTwistProfile } from "./muscles/profile";
 import {
   defaultContext,
   parseMusclesObject,
@@ -20,6 +20,9 @@ import { RootGizmo, type RootState } from "./gizmo/rootGizmo";
 import { MuscleSliders } from "./ui/muscleSliders";
 import { PRESETS } from "./ui/presets";
 import type { Quat, Vec3 } from "./muscles/math";
+
+// The page picks the profile: index.html = synkai.default/0.1, lowerarm_twist.html = the lowerarm_twist experiment.
+const profile = document.body.dataset.profile === LOWERARM_TWIST_PROFILE_ID ? lowerarmTwistProfile : defaultProfile;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const viewport = $("viewport");
@@ -63,11 +66,11 @@ resize();
 
 // --- state: a single Pose; every view is derived from it ---
 let model: LoadedModel | undefined;
-let pose: Pose = { profile: defaultProfile.id, muscles: {} };
+let pose: Pose = { profile: profile.id, muscles: {} };
 let activeTab: "text" | "json" = "text";
 
 function context(): PoseContext {
-  return model ? { profile: defaultProfile, limits: model.effective.limits } : defaultContext();
+  return model ? { profile, limits: model.effective.limits } : defaultContext(profile);
 }
 
 type Source = "text" | "json" | "gizmo" | "slider" | "load";
@@ -180,7 +183,7 @@ function buildPresets() {
     add(`${p.name}（モデル）`, () => {
       const diag: Diagnostic[] = [];
       const muscles = parseMusclesObject(p.muscles, context(), diag);
-      setPose(keepRoot({ profile: defaultProfile.id, muscles }), "load", diag);
+      setPose(keepRoot({ profile: profile.id, muscles }), "load", diag);
     });
   }
 }
@@ -245,7 +248,7 @@ viewport.addEventListener("drop", async (e) => {
     if (!model) return;
     try {
       const r = poseFromVrma(model, buf, pose.muscles);
-      setPose({ profile: defaultProfile.id, muscles: r.muscles, root: r.root }, "load", r.diagnostics);
+      setPose({ profile: profile.id, muscles: r.muscles, root: r.root }, "load", r.diagnostics);
     } catch (err) {
       showDiagnostics([{ severity: "error", message: `VRMA 読み込み失敗: ${err instanceof Error ? err.message : String(err)}` }]);
     }
@@ -253,7 +256,7 @@ viewport.addEventListener("drop", async (e) => {
   }
   modelInfo.textContent = `読み込み中: ${file.name}`;
   try {
-    const loaded = await loadVrmFromFile(file, defaultProfile);
+    const loaded = await loadVrmFromFile(file, profile);
     const prevHipsY = model?.restHipsPosition.y;
     setModel(loaded, file.name);
     dropHint.hidden = true;
@@ -292,12 +295,33 @@ function setModel(next: LoadedModel, name: string) {
   model = next;
   const m = next;
   scene.add(m.scene);
-  sliders.build(defaultProfile, m.effective.limits, (b) => !!m.getBoneNode(b));
+  sliders.build(profile, m.effective.limits, (b) => !!m.getBoneNode(b));
   gizmo.setModel(m);
   buildPresets();
-  modelInfo.textContent = `${name} — ${m.label}、有効マッスル ${m.effective.limits.size} / ${defaultProfile.muscleNames.length}${m.extension.present ? "（拡張あり）" : ""}`;
+  modelInfo.textContent = `${name} — ${m.label}、有効マッスル ${m.effective.limits.size} / ${profile.muscleNames.length}${m.extension.present ? "（拡張あり）" : ""}`;
+  showTwistSetup(m);
+}
+
+/** lowerarm_twist page: what was generated on the loaded VRM (helper nodes, weights, constraints). */
+function showTwistSetup(m: LoadedModel) {
+  const box = document.getElementById("twist-setup");
+  if (!box) return;
+  const t = m.lowerArmTwist;
+  const summary = box.querySelector("ul")!;
+  const json = box.querySelector("pre")!;
+  if (!t) {
+    summary.replaceChildren(
+      Object.assign(document.createElement("li"), {
+        textContent: m.vrm ? "前腕のボーンが見つからず、セットアップできませんでした" : "ボックスマン: LowerArmTwist ボーンを直接持っています（VRM をドロップすると代替セットアップを表示）",
+      }),
+    );
+    json.textContent = "";
+    return;
+  }
+  summary.replaceChildren(...t.summary.map((s) => Object.assign(document.createElement("li"), { textContent: s })));
+  json.textContent = JSON.stringify(t.constraintJson, null, 2);
 }
 
 // Show the box man until a VRM is dropped.
-setModel(createBoxman(defaultProfile), "（VRM をドロップすると置き換え）");
+setModel(createBoxman(profile), "（VRM をドロップすると置き換え）");
 setPose(pose, "load");

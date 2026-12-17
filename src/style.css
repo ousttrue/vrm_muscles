@@ -56,3 +56,8 @@ button:hover { background: #474b53; }
 .muscle-group.side-right > summary { color: #ffb6c1; }
 .muscle-group.side-center { border-color: #98fb9866; background: #98fb980f; }
 .muscle-group.side-center > summary { color: #98fb98; }
+.page-switch { color: #aaa; }
+.page-switch a { color: #9fd0ff; }
+#twist-setup > summary { cursor: pointer; color: #aaa; }
+#twist-setup ul { margin: 4px 0; padding-left: 18px; }
+#twist-setup pre { margin: 0; max-height: 240px; overflow: auto; font-size: 11px; background: #1e1f22; border: 1px solid #444; padding: 6px; }

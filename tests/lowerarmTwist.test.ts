@@ -1,0 +1,243 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+import { VRMHumanoid, type VRM } from "@pixiv/three-vrm";
+import {
+  boneRotation,
+  decomposeBone,
+  defaultProfile,
+  foldedChildDef,
+  foldTwist,
+  lowerarmTwistProfile as T,
+  poseRotations,
+  quatApproxEqual,
+  twistBones,
+} from "../src/muscles";
+import { createBoxman } from "../src/vrm/boxman";
+import { applyPose, exportVrma, poseFromVrma } from "../src/vrm/model";
+import { setupLowerArmTwist } from "../src/vrm/lowerarmTwist";
+
+const values: Record<string, number> = {
+  "leftLowerArm.flexion": 40,
+  "leftLowerArmTwist.twist": 70,
+  "leftHand.flexion": 30,
+  "leftHand.deviation": -15,
+  "rightLowerArmTwist.twist": -50,
+};
+
+describe("lowerarm_twist profile", () => {
+  it("moves the forearm twist to LowerArmTwist, 89 muscles as before", () => {
+    expect(T.id).toBe("synkai.lowerarm_twist/0.1");
+    expect(T.muscleNames.length).toBe(89);
+    expect(T.muscleMap.has("leftLowerArm.twist")).toBe(false);
+    expect(T.muscleMap.has("leftLowerArm.flexion")).toBe(true);
+    const l = T.muscleMap.get("leftLowerArmTwist.twist")!;
+    const r = T.muscleMap.get("rightLowerArmTwist.twist")!;
+    const d = defaultProfile.muscleMap.get("leftLowerArm.twist")!;
+    expect([l.axis, l.minDeg, l.maxDeg]).toEqual([d.axis, d.minDeg, d.maxDeg]);
+    // right = (x, -y, -z) of left
+    expect(r.axis[0]).toBeCloseTo(l.axis[0], 12);
+    expect(r.axis[1]).toBeCloseTo(-l.axis[1], 12);
+    expect(r.axis[2]).toBeCloseTo(-l.axis[2], 12);
+    // profile order: LowerArm, LowerArmTwist, Hand (each left bone followed by its right mirror)
+    const order = T.bones.map((b) => b.bone);
+    expect(order.indexOf("leftLowerArmTwist")).toBe(order.indexOf("leftLowerArm") + 2);
+    expect(order.indexOf("leftHand")).toBe(order.indexOf("leftLowerArmTwist") + 2);
+    // every other muscle is the same as synkai.default/0.1
+    for (const m of defaultProfile.muscleMap.values()) {
+      if (m.name.endsWith("LowerArm.twist")) continue;
+      expect(T.muscleMap.get(m.name), m.name).toMatchObject({ axis: m.axis, minDeg: m.minDeg, maxDeg: m.maxDeg, order: m.order });
+    }
+  });
+
+  it("folding the twist into the hand gives the same hand rotation as the default profile", () => {
+    const folded = foldTwist(T, poseRotations(T, values));
+    expect(folded.has("leftLowerArmTwist")).toBe(false);
+    // default profile: LowerArm = flexion * twist; twist profile: LowerArm = flexion, Hand' = twist * hand
+    const dv = { "leftLowerArm.flexion": 40, "leftLowerArm.twist": 70, "leftHand.flexion": 30, "leftHand.deviation": -15 };
+    const d = poseRotations(defaultProfile, dv);
+    const handWorldDefault = boneRotation(defaultProfile.boneMap.get("leftLowerArm")!, dv);
+    const lowerTwist = folded.get("leftLowerArm")!;
+    const a = [lowerTwist, folded.get("leftHand")!];
+    const b = [handWorldDefault, d.get("leftHand")!];
+    const mul = (q: readonly (readonly number[])[]) => {
+      const m = new THREE.Quaternion();
+      for (const x of q) m.multiply(new THREE.Quaternion(x[0], x[1], x[2], x[3]));
+      return m;
+    };
+    expect(mul(a).angleTo(mul(b))).toBeLessThan(1e-9);
+  });
+
+  it("the folded hand decomposes back into twist + hand muscles (3-DoF, exact)", () => {
+    const folded = foldTwist(T, poseRotations(T, values));
+    for (const t of twistBones(T)) {
+      const res = decomposeBone(foldedChildDef(T, t), folded.get(t.child)!);
+      expect(res.residualDeg).toBeLessThan(1e-6);
+      for (const [k, v] of Object.entries(res.values)) expect(v, k).toBeCloseTo(values[k] ?? 0, 6);
+    }
+  });
+});
+
+describe("lowerarm_twist box man", () => {
+  const m = createBoxman(T);
+  const node = (b: string) => m.getBoneNode(b)!;
+
+  it("has LowerArmTwist between LowerArm and Hand, halfway", () => {
+    for (const side of ["left", "right"]) {
+      expect(node(`${side}LowerArmTwist`).parent).toBe(node(`${side}LowerArm`));
+      expect(node(`${side}Hand`).parent).toBe(node(`${side}LowerArmTwist`));
+      expect(node(`${side}LowerArmTwist`).position.length()).toBeCloseTo(node(`${side}Hand`).position.length(), 9);
+    }
+    expect(m.effective.limits.size).toBe(89);
+  });
+
+  it("hand ends up where the default box man puts it", () => {
+    const d = createBoxman(defaultProfile);
+    applyPose(m, values);
+    applyPose(d, { "leftLowerArm.flexion": 40, "leftLowerArm.twist": 70, "leftHand.flexion": 30, "leftHand.deviation": -15, "rightLowerArm.twist": -50 });
+    m.scene.updateMatrixWorld(true);
+    d.scene.updateMatrixWorld(true);
+    for (const b of ["leftHand", "leftMiddleDistal", "rightHand", "rightIndexDistal"]) {
+      const p = m.getBoneNode(b)!.getWorldPosition(new THREE.Vector3());
+      const q = d.getBoneNode(b)!.getWorldPosition(new THREE.Vector3());
+      expect(p.distanceTo(q), b).toBeLessThan(1e-9);
+      const qa = m.getBoneNode(b)!.getWorldQuaternion(new THREE.Quaternion());
+      const qb = d.getBoneNode(b)!.getWorldQuaternion(new THREE.Quaternion());
+      expect(qa.angleTo(qb), b).toBeLessThan(1e-6);
+    }
+  });
+
+  it("VRMA: exported without the twist bone, read back into the twist muscle", () => {
+    const buf = exportVrma(m, values);
+    const r = poseFromVrma(m, buf);
+    expect(r.diagnostics).toEqual([]);
+    for (const [k, v] of Object.entries(values)) expect(r.muscles[k], k).toBeCloseTo(v, 2);
+    // the VRMA from the twist page reads on the default page as LowerArm-free hand twist (dropped: hand has no twist)
+    const json = new TextDecoder().decode(new Uint8Array(buf));
+    expect(json.includes("LowerArmTwist")).toBe(false);
+  });
+});
+
+/** A minimal VRM: hips -> leftLowerArm (x = 0.3) -> leftHand (x = 0.55), and a skinned forearm. */
+function miniVrm() {
+  const scene = new THREE.Group();
+  const hips = new THREE.Bone();
+  hips.name = "Hips";
+  hips.position.set(0, 1, 0);
+  const lower = new THREE.Bone();
+  lower.name = "LowerArm_L";
+  lower.position.set(0.3, 0.4, 0);
+  // a raw bone with a non-identity rest rotation (VRM 1.0 allows it); the child is placed accordingly
+  lower.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.3);
+  const hand = new THREE.Bone();
+  hand.name = "Hand_L";
+  hips.add(lower);
+  lower.add(hand);
+  scene.add(hips);
+  scene.updateMatrixWorld(true);
+  // put the hand at world (0.55, 1.4, 0)
+  hand.position.copy(lower.worldToLocal(new THREE.Vector3(0.55, 1.4, 0)));
+  scene.updateMatrixWorld(true);
+
+  // vertices around the forearm axis (y offset 0.05) from x = 0.3 to 0.55, plus one on the hand
+  const xs = [0.3, 0.3625, 0.425, 0.4875, 0.55];
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const wts: number[] = [];
+  for (const x of xs) {
+    pos.push(x, 1.45, 0);
+    idx.push(1, 0, 0, 0);
+    wts.push(1, 0, 0, 0);
+  }
+  pos.push(0.6, 1.45, 0);
+  idx.push(2, 0, 0, 0);
+  wts.push(1, 0, 0, 0);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(idx, 4));
+  g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(wts, 4));
+  const mesh = new THREE.SkinnedMesh(g, new THREE.MeshBasicMaterial());
+  scene.add(mesh);
+  mesh.bind(new THREE.Skeleton([hips, lower, hand]));
+
+  const humanoid = new VRMHumanoid({ hips: { node: hips }, leftLowerArm: { node: lower }, leftHand: { node: hand } } as never);
+  scene.add(humanoid.normalizedHumanBonesRoot);
+  scene.updateMatrixWorld(true);
+  return { vrm: { scene, humanoid } as unknown as VRM, mesh, lower, hand, n: xs.length };
+}
+
+describe("lowerarm_twist on a VRM (VRMC_node_constraint fallback)", () => {
+  it("adds a proxy to the normalized rig, a helper bone, weights and a roll constraint", () => {
+    const { vrm, mesh, lower, hand, n } = miniVrm();
+    const rig = setupLowerArmTwist(vrm, T);
+    const proxy = rig.getBoneNode("leftLowerArmTwist")!;
+    const normLower = vrm.humanoid.getNormalizedBoneNode("leftLowerArm")!;
+    const normHand = vrm.humanoid.getNormalizedBoneNode("leftHand")!;
+    expect(proxy.parent).toBe(normLower);
+    expect(normHand.parent).toBe(proxy);
+    expect(rig.getBoneNode("rightLowerArmTwist")).toBeUndefined(); // the model has no right arm
+    vrm.scene.updateMatrixWorld(true);
+    expect(proxy.getWorldPosition(new THREE.Vector3()).toArray().map((x) => +x.toFixed(9))).toEqual([0.425, 1.4, 0]);
+    expect(normHand.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(0.55, 1.4, 0))).toBeLessThan(1e-9);
+
+    // helper: child of the raw LowerArm, halfway, rest world rotation = identity (model frame)
+    const helper = lower.children.find((c) => c.name === "leftLowerArmTwist")!;
+    expect(helper).toBeDefined();
+    expect(helper.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(0.425, 1.4, 0))).toBeLessThan(1e-9);
+    expect(helper.getWorldQuaternion(new THREE.Quaternion()).angleTo(new THREE.Quaternion())).toBeLessThan(1e-7);
+    expect(mesh.skeleton.bones.length).toBe(4);
+    expect(mesh.skeleton.bones[3]).toBe(helper);
+
+    // weights: LowerArm -> helper share grows linearly along the forearm; the hand vertex is untouched
+    const si = mesh.geometry.getAttribute("skinIndex");
+    const sw = mesh.geometry.getAttribute("skinWeight");
+    for (let v = 0; v < n; v++) {
+      const t = v / (n - 1);
+      let helperW = 0, lowerW = 0, sum = 0;
+      for (let c = 0; c < 4; c++) {
+        const i = si.getComponent(v, c), w = sw.getComponent(v, c);
+        sum += w;
+        if (i === 3) helperW += w;
+        if (i === 1) lowerW += w;
+      }
+      expect(sum).toBeCloseTo(1, 6);
+      expect(helperW, `vertex ${v}`).toBeCloseTo(t, 4);
+      expect(lowerW, `vertex ${v}`).toBeCloseTo(1 - t, 4);
+    }
+    expect([si.getX(n), sw.getX(n)]).toEqual([2, 1]);
+
+    expect(rig.summary).toHaveLength(1);
+    expect(rig.constraintJson[0]!.extensions).toEqual({
+      VRMC_node_constraint: { specVersion: "1.0", constraint: { roll: { source: "Hand_L", rollAxis: "X", weight: 1 } } },
+    });
+
+    // pose: twist 60° -> raw hand rolls 60°, the helper copies the roll, the forearm skin twists gradually
+    const twistQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (60 * Math.PI) / 180);
+    const handRest = hand.getWorldQuaternion(new THREE.Quaternion());
+    proxy.quaternion.copy(twistQ);
+    rig.update(() => vrm.humanoid.update());
+    expect(normHand.quaternion.angleTo(new THREE.Quaternion())).toBeLessThan(1e-9); // restored after the update
+    vrm.scene.updateMatrixWorld(true);
+    const handW = hand.getWorldQuaternion(new THREE.Quaternion());
+    expect(handW.angleTo(twistQ.clone().multiply(handRest))).toBeLessThan(1e-6); // world delta = twist
+    expect(helper.getWorldQuaternion(new THREE.Quaternion()).angleTo(twistQ)).toBeLessThan(1e-6);
+
+    // skinned vertex angle about the forearm axis: 0 at the elbow, 60° at the wrist, monotonic in between
+    mesh.skeleton.update();
+    const angles: number[] = [];
+    for (let v = 0; v <= n; v++) {
+      const p = mesh.getVertexPosition(v, new THREE.Vector3());
+      angles.push((Math.atan2(p.z, p.y - 1.4) * 180) / Math.PI);
+    }
+    expect(angles[0]).toBeCloseTo(0, 6);
+    expect(angles[n - 1]).toBeCloseTo(60, 4);
+    expect(angles[n]).toBeCloseTo(60, 4); // hand vertex
+    for (let v = 1; v < n; v++) expect(angles[v]!).toBeGreaterThan(angles[v - 1]!);
+  });
+
+  it("the folded hand rotation matches applyPose's twist muscle", () => {
+    const q = boneRotation(T.boneMap.get("leftLowerArmTwist")!, { "leftLowerArmTwist.twist": 60 });
+    const twistQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (60 * Math.PI) / 180);
+    expect(quatApproxEqual(q, [twistQ.x, twistQ.y, twistQ.z, twistQ.w], 1e-12)).toBe(true);
+  });
+});

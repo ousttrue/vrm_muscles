@@ -1,5 +1,6 @@
 import { axisMirrorX, length, type Vec3 } from "./math";
 import defaultProfileJson from "../profile/synkai.default-0.1.json";
+import lowerarmTwistProfileJson from "../profile/synkai.lowerarm_twist-0.1.json";
 
 /** Shape of src/profile/*.json (midline + left side only). */
 export interface ProfileJson {
@@ -106,6 +107,13 @@ export function buildProfile(json: ProfileJson): Profile {
 
 export const DEFAULT_PROFILE_ID = "synkai.default/0.1";
 export const defaultProfile: Profile = buildProfile(defaultProfileJson as ProfileJson);
+
+/**
+ * Experimental variant for lowerarm_twist/README.md (not part of the spec): the forearm twist moves
+ * from {left,right}LowerArm to the added bone {left,right}LowerArmTwist between LowerArm and Hand.
+ */
+export const LOWERARM_TWIST_PROFILE_ID = "synkai.lowerarm_twist/0.1";
+export const lowerarmTwistProfile: Profile = buildProfile(lowerarmTwistProfileJson as ProfileJson);
 
 /** Per-model overrides from the SYNKAI_humanoid_muscles glTF extension (and missing bones). */
 export interface ModelOverrides {
