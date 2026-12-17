@@ -15,7 +15,7 @@ GitHub Pages に静的サイトとしてホストする（サーバー処理な�
 
 ## 仕様の正（Single Source of Truth）
 
-- 正式な仕様書は `docs/SYNKAI_humanoid_muscles.md`（Claude Docs から Markdown でエクスポートしたもの）。
+- 正式な仕様書は `tpose_muscle/SYNKAI_humanoid_muscles.md`（Claude Docs から Markdown でエクスポートしたもの）。
   このファイルと本 CLAUDE.md の要約が食い違ったら **仕様書が正**。食い違いを見つけたら作業を止めて報告する。
 - マッスル定義（軸・gimbal 順・既定可動域）はコードに直書きせず、`src/profile/synkai.default-0.1.json` に置き、
   そこから読み込む。この JSON は仕様書の表から作る。
@@ -141,8 +141,13 @@ both.UpperArm abduction=-70
 ```
 /
 ├─ CLAUDE.md
+├─ README.md                       # 2 つの話題への案内と開発手順
+├─ tpose_muscle/
+│  ├─ README.md                    # マッスル／デモの説明
+│  └─ SYNKAI_humanoid_muscles.md   # 仕様書（エクスポート）
+├─ lowerarm_twist/
+│  └─ README.md                    # 前腕ねじりボーンの提案（ドキュメントのみ）
 ├─ docs/
-│  ├─ SYNKAI_humanoid_muscles.md   # 仕様書（エクスポート）
 │  └─ dependency-audit.md          # 依存パッケージの監査記録
 ├─ src/
 │  ├─ profile/synkai.default-0.1.json
