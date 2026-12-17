@@ -4,7 +4,7 @@ VRM Humanoid のポーズ表現を検証するためのリポジトリです。2
 
 | フォルダ | 内容 | デモ |
 | --- | --- | --- |
-| [`tpose_muscle/`](tpose_muscle/README.md) | glTF 拡張 `SYNKAI_humanoid_muscles`（Draft 0.1）。T-Pose を 0° とするマッスルでポーズを表す。仕様書と WebGL デモの説明 | https://ousttrue.github.io/vrm_muscles/ |
+| [`tpose_muscle/`](tpose_muscle/README.md) | glTF 拡張 `SYNKAI_tpose_muscles`（Draft 0.1）。T-Pose を 0° とするマッスルでポーズを表す。仕様書と WebGL デモの説明 | https://ousttrue.github.io/vrm_muscles/ |
 | [`lowerarm_twist/`](lowerarm_twist/README.md) | 前腕のねじりを受け持つボーン `lowerarm_twist` の提案。VRM では VRMC_node_constraint による代替を自動で設定 | https://ousttrue.github.io/vrm_muscles/lowerarm_twist.html |
 
 ## 開発

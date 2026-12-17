@@ -115,7 +115,7 @@ export const defaultProfile: Profile = buildProfile(defaultProfileJson as Profil
 export const LOWERARM_TWIST_PROFILE_ID = "synkai.lowerarm_twist/0.1";
 export const lowerarmTwistProfile: Profile = buildProfile(lowerarmTwistProfileJson as ProfileJson);
 
-/** Per-model overrides from the SYNKAI_humanoid_muscles glTF extension (and missing bones). */
+/** Per-model overrides from the SYNKAI_tpose_muscles glTF extension (and missing bones). */
 export interface ModelOverrides {
   limits?: Readonly<Record<string, { min: number; max: number }>>;
   disabled?: readonly string[];

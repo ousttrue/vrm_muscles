@@ -1,10 +1,10 @@
-# SYNKAI\_humanoid\_muscles 拡張仕様 (Draft 0.1)
+# SYNKAI\_tpose\_muscles 拡張仕様 (Draft 0.1)
 
 Dec 15, 2026 · @ousttrue
 
 ## 概要と設計方針
 
-SYNKAI\_humanoid\_muscles は、VRM 1.0 ヒューマノイドのポーズを「ボーンごとの1軸回転（マッスル）の角度」の集合で表す glTF 拡張です。各マッスルは FK 回転 gizmo のリング1本と1対1に対応します。
+SYNKAI\_tpose\_muscles は、VRM 1.0 ヒューマノイドのポーズを「ボーンごとの1軸回転（マッスル）の角度」の集合で表す glTF 拡張です。各マッスルは FK 回転 gizmo のリング1本と1対1に対応します。
 
 - **ゼロ点は VRM 1.0 T-Pose**：全マッスル 0° のとき、ポーズは VRM 1.0 の T-Pose（正規化ボーンがすべて単位回転）と一致します。Unity Mecanim と異なり、ゼロ点がアバターの可動域設定に依存しません。
 - **正準値は度数**：ポーズデータの値は度（deg）で持ちます。可動域 \[min, max\] はクランプと UI 用で、値の意味を変えません。そのため同じポーズデータがアバター間でそのまま通用します。
@@ -113,9 +113,9 @@ q_b = Q(a_1, \theta_1) \, Q(a_2, \theta_2) \, Q(a_3, \theta_3), \qquad Q(a, \the
 
 ```json
 {
-  "extensionsUsed": ["VRMC_vrm", "SYNKAI_humanoid_muscles"],
+  "extensionsUsed": ["VRMC_vrm", "SYNKAI_tpose_muscles"],
   "extensions": {
-    "SYNKAI_humanoid_muscles": {
+    "SYNKAI_tpose_muscles": {
       "specVersion": "0.1",
       "profile": "synkai.default/0.1",
       "limits": {

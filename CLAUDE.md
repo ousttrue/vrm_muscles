@@ -1,8 +1,8 @@
-# CLAUDE.md — SYNKAI_humanoid_muscles WebGL デモ
+# CLAUDE.md — SYNKAI_tpose_muscles WebGL デモ
 
 ## このリポジトリの目的
 
-glTF 拡張 `SYNKAI_humanoid_muscles`（Draft 0.1）を実際に触って検証するための、ブラウザで動く WebGL デモ。
+glTF 拡張 `SYNKAI_tpose_muscles`（Draft 0.1）を実際に触って検証するための、ブラウザで動く WebGL デモ。
 GitHub Pages に静的サイトとしてホストする（サーバー処理なし）。
 
 デモでできること（v0.1 の範囲）:
@@ -15,7 +15,7 @@ GitHub Pages に静的サイトとしてホストする（サーバー処理な�
 
 ## 仕様の正（Single Source of Truth）
 
-- 正式な仕様書は `tpose_muscle/SYNKAI_humanoid_muscles.md`（Claude Docs から Markdown でエクスポートしたもの）。
+- 正式な仕様書は `tpose_muscle/SYNKAI_tpose_muscles.md`（Claude Docs から Markdown でエクスポートしたもの）。
   このファイルと本 CLAUDE.md の要約が食い違ったら **仕様書が正**。食い違いを見つけたら作業を止めて報告する。
 - マッスル定義（軸・gimbal 順・既定可動域）はコードに直書きせず、`src/profile/synkai.default-0.1.json` に置き、
   そこから読み込む。この JSON は仕様書の表から作る。
@@ -81,7 +81,7 @@ GitHub Pages に静的サイトとしてホストする（サーバー処理な�
 
 ### glTF 拡張（モデル側）
 ```json
-"SYNKAI_humanoid_muscles": {
+"SYNKAI_tpose_muscles": {
   "specVersion": "0.1",
   "profile": "synkai.default/0.1",
   "limits":   { "<muscle>": { "min": -75, "max": 90 } },
@@ -147,7 +147,7 @@ both.UpperArm abduction=-70
 ├─ README.md                       # 2 つの話題への案内と開発手順
 ├─ tpose_muscle/
 │  ├─ README.md                    # マッスル／デモの説明
-│  └─ SYNKAI_humanoid_muscles.md   # 仕様書（エクスポート）
+│  └─ SYNKAI_tpose_muscles.md      # 仕様書（エクスポート）
 ├─ lowerarm_twist/
 │  └─ README.md                    # 前腕ねじりボーンの提案（ドキュメントのみ）
 ├─ docs/

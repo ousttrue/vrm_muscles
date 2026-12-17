@@ -1,9 +1,9 @@
-// Reads the SYNKAI_humanoid_muscles glTF extension. Pure: no three.js dependency.
+// Reads the SYNKAI_tpose_muscles glTF extension. Pure: no three.js dependency.
 import { DEFAULT_PROFILE_ID, type ModelOverrides, type Profile } from "../muscles/profile";
 import { parseMusclesObject } from "../pose/json";
 import { defaultContext, type Diagnostic } from "../pose/pose";
 
-export const EXTENSION_NAME = "SYNKAI_humanoid_muscles";
+export const EXTENSION_NAME = "SYNKAI_tpose_muscles";
 
 export interface NamedPose {
   name: string;

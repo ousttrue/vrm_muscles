@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applyOverrides, defaultProfile as P } from "../src/muscles";
 import { readMuscleExtension } from "../src/vrm/extension";
 
-describe("SYNKAI_humanoid_muscles extension", () => {
+describe("SYNKAI_tpose_muscles extension", () => {
   it("is optional: no extension -> default profile, no overrides", () => {
     const e = readMuscleExtension({ asset: { version: "2.0" } }, P);
     expect(e.present).toBe(false);
@@ -12,9 +12,9 @@ describe("SYNKAI_humanoid_muscles extension", () => {
 
   it("reads the spec example", () => {
     const gltf = {
-      extensionsUsed: ["VRMC_vrm", "SYNKAI_humanoid_muscles"],
+      extensionsUsed: ["VRMC_vrm", "SYNKAI_tpose_muscles"],
       extensions: {
-        SYNKAI_humanoid_muscles: {
+        SYNKAI_tpose_muscles: {
           specVersion: "0.1",
           profile: "synkai.default/0.1",
           limits: {
@@ -39,9 +39,9 @@ describe("SYNKAI_humanoid_muscles extension", () => {
   it("warns when listed in extensionsRequired, and reports bad entries", () => {
     const e = readMuscleExtension(
       {
-        extensionsRequired: ["SYNKAI_humanoid_muscles"],
+        extensionsRequired: ["SYNKAI_tpose_muscles"],
         extensions: {
-          SYNKAI_humanoid_muscles: {
+          SYNKAI_tpose_muscles: {
             specVersion: "0.1",
             profile: "synkai.default/0.1",
             limits: { "leftUpperArm.abduction": { min: "x" } },

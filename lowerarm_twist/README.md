@@ -29,7 +29,7 @@
 **https://ousttrue.github.io/vrm_muscles/lowerarm_twist.html**（標準版のデモと同じ操作です）
 
 標準版との違いは、前腕のひねりを持つボーン `{left,right}LowerArmTwist` を LowerArm と Hand の間に足したことだけです。
-プロファイルは `synkai.default/0.1` を変えた実験用の [`synkai.lowerarm_twist/0.1`](../src/profile/synkai.lowerarm_twist-0.1.json) です。仕様（`SYNKAI_humanoid_muscles`）の一部ではありません。
+プロファイルは `synkai.default/0.1` を変えた実験用の [`synkai.lowerarm_twist/0.1`](../src/profile/synkai.lowerarm_twist-0.1.json) です。仕様（`SYNKAI_tpose_muscles`）の一部ではありません。
 
 - `leftLowerArm` は flexion だけを持ち、twist は `leftLowerArmTwist.twist`（軸 +X、-90〜90°）に移ります。マッスルの数は 89 のままです。
 - ポーズ表記では `leftLowerArmTwist twist=60` や `both.LowerArmTwist twist=60` のように書きます。

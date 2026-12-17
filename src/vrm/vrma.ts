@@ -66,7 +66,7 @@ export function buildVrma(skeleton: readonly VrmaBone[], pose: VrmaPose): ArrayB
 
   const binBytes = new Uint8Array(new Float32Array(bin).buffer);
   const json = {
-    asset: { version: "2.0", generator: "SYNKAI_humanoid_muscles demo" },
+    asset: { version: "2.0", generator: "SYNKAI_tpose_muscles demo" },
     scene: 0,
     scenes: [{ nodes: [0] }],
     nodes,
