@@ -5,3 +5,4 @@ dist/
 coverage/
 *.vrm
 *.glb
+public/mediapipe/

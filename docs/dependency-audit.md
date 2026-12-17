@@ -117,3 +117,82 @@ dist の一致は各リポジトリの CI（check-dist）を信頼しており�
 ### 判定
 
 **採用可**。上の SHA で `.github/workflows/deploy.yml` に固定した。
+
+## 監査 3: MediaPipe Tasks Vision（2026-12-17）
+
+画像から人のポーズ・顔を推定し、box マンの体形・ポーズ・expression・lookAt にあてはめる実験ページ用。
+
+### ホワイトリスト
+
+2026-12-17 にも Notion のホワイトリストページは object_not_found。未掲載として扱い、監査した。
+
+### 候補
+
+| 対象 | 版・URL | 公開日 | ライセンス |
+| --- | --- | --- | --- |
+| @mediapipe/tasks-vision | 1.2.3 | 2026-11-11 | Apache-2.0 |
+| pose_landmarker_heavy.task（30.7 MB） | `storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/1/` | 2023-04-28 | Apache-2.0（モデルカード BlazePose GHUM 3D） |
+| pose_landmarker_full.task（9.4 MB） | 同 `pose_landmarker_full/float16/latest/`（`/1/` とは md5 が違う。`/2/` 以降はない） | 2023-04-28 | 同上 |
+| hand_landmarker.task（7.8 MB） | 同 `hand_landmarker/hand_landmarker/float16/1/` | 2023-04-26 | Apache-2.0（モデルカード Hands Lite/Full） |
+| face_landmarker.task（3.8 MB） | 同 `face_landmarker/face_landmarker/float16/1/` | 2023-05-03 | Apache-2.0（モデルカード Face Mesh V2 / Blendshape V2 / BlazeFace） |
+
+- 1.3.0（12-03）と 1.4.0（12-11）は公開から 14 日たっていないので見送り。1.x は毎日 nightly（`-rc.YYYYMMDD`）が出ている。
+- npm の公開者は Google の社員アカウントと `google-wombot`（Google の公開用ボット）。provenance（attestations）はない。
+  `repository` 欄もないが、ソースは google-ai-edge/mediapipe（`mediapipe/tasks/web`）。
+- tarball の integrity: `sha512-sxJyfhbN+EamexhaaCmUlw7v8vWWMum7VDsORe6d4c8Dk/xlI4qiIgoSw9cE9hpvYhVRRVLIA8y605FbqWkNeQ==`
+- モデルの sha256:
+  - pose_landmarker_heavy `64437af838a65d18e5ba7a0d39b465540069bc8aae8308de3e318aad31fcbc7b`
+  - pose_landmarker_full `4eaa5eb7a98365221087693fcc286334cf0858e2eb6e15b506aa4a7ecdcec4ad`
+  - hand_landmarker `fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1`
+  - face_landmarker `64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff`
+- モデルのライセンスは、Hands のカードは本文で、ほかのカードは PDF 内の Apache-2.0 へのリンクで確認した。
+
+### パッケージの中身
+
+15 ファイル、依存なし、`scripts` なし（インストールスクリプトなし）。
+
+| ファイル | 内容 |
+| --- | --- |
+| `vision_bundle.{mjs,cjs,js}`（各 156 KB）＋ source map | Closure Compiler で縮小した JS。ESM / CJS / IIFE の 3 形式で同じ中身 |
+| `vision.d.ts` | 型定義 |
+| `wasm/vision_wasm_internal.{js,wasm}`（JS 337 KB ＋ WASM 14.7 MB） | Emscripten の出力。`_module_` 付きは ES モジュール版で同じもの |
+
+### 確認項目と結果
+
+| 項目 | 結果 |
+| --- | --- |
+| プロンプトインジェクション文言・不可視 Unicode・難読化（`_0x`、`\x` の密集） | すべてのテキストファイルでなし。WASM 内の文字列にもなし |
+| eval / new Function | バンドルにはなし。WASM のグルーに embind の `createNamedFunction` と EM_ASM の定数表（`ASM_CONSTS`）がある。EM_ASM の中身は 9 個で、すべて canvas / WebGPU の描画とコピー |
+| スクリプトの動的読み込み | `createFromOptions` が `wasmLoaderPath` を `<script>`（ワーカーでは `importScripts`）で読む。読む先はアプリが渡すパスなので、自サイトに置いたファイルを指せばよい |
+| fetch / XHR | モデル（`modelAssetPath`）、グラフ、WASM 本体の読み込み（same-origin）。それと下のメトリクス送信 |
+| WASM 内の URL | tensorflow.org・github.com のエラーメッセージ内リンクと、Google 社内の短縮リンク（`go/…`）だけ |
+| モデル（.task） | zip。中身は TFLite（`TFL3`）と `.binarypb`（顔のジオメトリ）だけで、実行可能なコードはない |
+
+### 要注意: 利用メトリクスの送信（意図は明示されている）
+
+- タスク（PoseLandmarker など）を作ると、必ずメトリクス logger（バンドル内の `Nh` / `xh`）も作られる。
+  60 秒ごとと close 時に、`https://odml.pa.googleapis.com/v1/log` へ protobuf を POST する。
+  API キーは WASM に埋め込まれている（`_mediapipeLoggerGetEncodedApiKey`）。`withCredentials: false`。
+- 送る内容: タスクの種類、実行モード（IMAGE など）、OS（User-Agent から Android / iOS / Windows / Mac / Linux）、
+  ライブラリの版、処理回数・レイテンシなどの統計。**画像やランドマークは送らない**（コードとも一致）。
+- 無効にするオプションは API にない。
+- README の Privacy Notice に明記されている。「入力データは端末内で処理し Google に送らない」
+  「API の性能と利用状況のメトリクスを Google に送る」
+  「**適用法に基づき、アプリ利用者からインフォームドコンセントを得るのはアプリ側の責任**」。
+- 送信に失敗すると logger は `error` を立ててタイマーを止め、以後は送らない（`flush` の失敗時処理）。
+  そのため、ページの CSP で `connect-src 'self'` にすれば送信は止まり、推定はそのまま動く見込み（未検証）。
+
+### 監査の限界
+
+WASM 本体（14.7 MB）は逆アセンブルしていない。調べたのは、JS からの呼び出し口（import されている JS 関数）と、
+埋め込み文字列だけ。WASM が外部と通信するには JS の import を経由するしかないので、上の JS 側の確認で足りると判断した。
+
+### 判定
+
+**採用可（2026-12-17 ユーザー承認）**。条件:
+
+- メトリクス送信は CSP（`connect-src 'self'`）で遮断する。遮断しても推定が動くことを実装時に確かめる。
+- モデルはリポジトリに入れない。URL と sha256 を固定したスクリプトで、ビルド時（CI とローカル）に取得して照合する。
+  ポーズは heavy（静止画）と full（あとで webcam の動画に使う）の両方を取得する。
+- WASM は node_modules から Vite で取り込み、自サイトから配信する（CDN は使わない）。
+- `npm install @mediapipe/tasks-vision@1.2.3` の lock の integrity は、上で監査した tarball と一致した。

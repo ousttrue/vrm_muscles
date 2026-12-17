@@ -75,3 +75,4 @@ button:hover { background: #474b53; }
 .value-row input[type="range"] { grid-area: range; width: 100%; min-width: 0; margin: 0; }
 .value-num { grid-area: num; width: 100%; background: #1e1f22; color: #ddd; border: 1px solid #444; font-size: 12px; }
 .value-group { margin-top: 4px; font-size: 11px; color: #aaa; border-bottom: 1px solid #383a40; }
+#image-preview { display: block; width: 100%; margin-top: 6px; border-radius: 4px; }

@@ -139,3 +139,58 @@ export function quatTurnY180(q: Quat): Quat {
 export function vecTurnY180(v: Vec3): Vec3 {
   return [0 - v[0], v[1], 0 - v[2]];
 }
+
+export function add(a: Vec3, b: Vec3): Vec3 {
+  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+}
+
+/** a / |a|; the zero vector stays zero. */
+export function normalize(a: Vec3): Vec3 {
+  const l = length(a);
+  return l > 0 ? scale(a, 1 / l) : [0, 0, 0];
+}
+
+/** Rotation of a proper orthonormal matrix (rows m[i]) as a unit quaternion (w >= 0). */
+export function quatFromMat3(m: Mat3): Quat {
+  const [[m00, m01, m02], [m10, m11, m12], [m20, m21, m22]] = m;
+  const tr = m00 + m11 + m22;
+  let q: Quat;
+  if (tr > 0) {
+    const s = 2 * Math.sqrt(tr + 1);
+    q = [(m21 - m12) / s, (m02 - m20) / s, (m10 - m01) / s, s / 4];
+  } else if (m00 > m11 && m00 > m22) {
+    const s = 2 * Math.sqrt(1 + m00 - m11 - m22);
+    q = [s / 4, (m01 + m10) / s, (m02 + m20) / s, (m21 - m12) / s];
+  } else if (m11 > m22) {
+    const s = 2 * Math.sqrt(1 + m11 - m00 - m22);
+    q = [(m01 + m10) / s, s / 4, (m12 + m21) / s, (m02 - m20) / s];
+  } else {
+    const s = 2 * Math.sqrt(1 + m22 - m00 - m11);
+    q = [(m02 + m20) / s, (m12 + m21) / s, s / 4, (m10 - m01) / s];
+  }
+  q = quatNormalize(q);
+  return q[3] < 0 ? [-q[0], -q[1], -q[2], -q[3]] : q;
+}
+
+/** Shortest rotation taking the direction `from` to the direction `to` (both non-zero). */
+export function quatFromTo(from: Vec3, to: Vec3): Quat {
+  const a = normalize(from);
+  const b = normalize(to);
+  const d = dot(a, b);
+  if (d < -1 + 1e-12) {
+    // opposite: half turn about any axis perpendicular to a
+    const p: Vec3 = Math.abs(a[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+    return quatFromAxisAngleRad(normalize(cross(a, p)), Math.PI);
+  }
+  const c = cross(a, b);
+  return quatNormalize([c[0], c[1], c[2], 1 + d]);
+}
+
+/** q^t: the rotation about q's axis by t times its angle (the shorter way). */
+export function quatPow(q: Quat, t: number): Quat {
+  const s = q[3] < 0 ? -1 : 1;
+  const v: Vec3 = [s * q[0], s * q[1], s * q[2]];
+  const l = length(v);
+  if (l < 1e-12) return QUAT_IDENTITY;
+  return quatFromAxisAngleRad(scale(v, 1 / l), 2 * Math.atan2(l, s * q[3]) * t);
+}

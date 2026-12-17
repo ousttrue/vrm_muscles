@@ -198,6 +198,7 @@ both.UpperArm abduction=-70
 
 ```
 npm ci            # 依存のインストール（lock に従う）
+npm run models    # MediaPipe のモデルを public/mediapipe/ に取得（box man の画像推定用。sha256 照合）
 npm run dev       # 開発サーバー
 npm run build     # 本番ビルド（dist/）
 npm run preview   # ビルド結果の確認

@@ -3,6 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- MediaPipe sends usage metrics to Google; only this site (and blob:/data: for dropped files) may be fetched (docs/dependency-audit.md, audit 3) -->
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:" />
     <title>box man demo</title>
     <link rel="stylesheet" href="./src/style.css" />
   </head>
@@ -27,8 +29,13 @@
         <label class="twist-switch"><input type="checkbox" id="show-vrm" checked /> VRM を並べて表示（同じポーズ・expression・lookAt）</label>
         <div class="buttons"><button type="button" id="from-params">パラメーターに戻す</button></div>
       </section>
+      <section>
+        <h2>画像から生成</h2>
+        <div id="image-info" class="note">人物の写真をビューにドロップすると、体型・ポーズ・expression・lookAt を推定します（MediaPipe。画像はブラウザの外に出ません）</div>
+        <canvas id="image-preview" hidden></canvas>
+      </section>
     </aside>
-    <div id="viewport"><div id="drop-hint">VRM をここにドロップすると、その骨格から box マンを作ります</div></div>
+    <div id="viewport"><div id="drop-hint">VRM（骨格）または人物の画像（体型・ポーズ）をここにドロップ</div></div>
     <aside id="panel" class="side-panel">
       <div id="selected-bone"></div>
       <section>

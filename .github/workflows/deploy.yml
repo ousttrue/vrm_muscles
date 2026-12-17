@@ -27,6 +27,7 @@ jobs:
       - run: npm ci # .npmrc sets ignore-scripts=true
       - run: npm run typecheck
       - run: npm test
+      - run: npm run models # MediaPipe models for the box man's image pose (URLs and sha256 pinned in the script)
       - run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/

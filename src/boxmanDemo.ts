@@ -5,6 +5,8 @@ import { parseMusclesObject, parsePoseText, serializePoseText, type Diagnostic, 
 import { applyPose, loadVrmFromFile, type LoadedModel } from "./vrm/model";
 import { boxmanBodyScale, boxmanParams, createBoxman, type BoxmanModel, type BoxmanParams, type BoxmanSkeleton } from "./vrm/boxman";
 import { boxmanSkeletonFromVrm } from "./vrm/boxmanFromVrm";
+import { estimateShape, fitPose } from "./imagePose/fit";
+import { drawPreview } from "./imagePose/preview";
 import { eyeAngles, type ExpressionPreset } from "./vrm/boxmanFace";
 import { MuscleGizmo } from "./gizmo/muscleGizmo";
 import { RootGizmo, type RootState } from "./gizmo/rootGizmo";
@@ -14,7 +16,8 @@ import type { Quat, Vec3 } from "./muscles/math";
 /**
  * box man demo (boxman/README.md): body shape on the left, pose (text) / expressions / lookAt on the
  * right, the box man in the middle. Dropping a VRM builds the box man from its skeleton (§4), and the
- * VRM can be shown beside it with the same pose, expressions and lookAt.
+ * VRM can be shown beside it with the same pose, expressions and lookAt. Dropping a photo of a person sets the
+ * body shape, pose, expressions and lookAt from it (boxman/README.md §7, MediaPipe).
  */
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -211,7 +214,7 @@ const EXPRESSION_GROUPS: Array<[string, ExpressionPreset[]]> = [
   ["視線（lookAt の type が expression のとき用）", ["lookUp", "lookDown", "lookLeft", "lookRight"]],
 ];
 const exprBox = $("expression-sliders");
-const exprSetters: Array<(v: number) => void> = [];
+const exprSetters = new Map<ExpressionPreset, (v: number) => void>();
 for (const [group, names] of EXPRESSION_GROUPS) {
   exprBox.appendChild(Object.assign(document.createElement("div"), { className: "value-group", textContent: group }));
   for (const name of names) {
@@ -219,14 +222,24 @@ for (const [group, names] of EXPRESSION_GROUPS) {
       expressions.set(name, v);
       setExpression(name, v);
     });
-    exprSetters.push(row.set);
+    exprSetters.set(name, row.set);
   }
 }
 $("expression-reset").addEventListener("click", () => {
   for (const name of expressions.keys()) setExpression(name, 0);
   expressions.clear();
-  for (const set of exprSetters) set(0);
+  for (const set of exprSetters.values()) set(0);
 });
+/** Set all the expressions (missing: 0), sliders included. */
+function setExpressions(values: Partial<Record<ExpressionPreset, number>>) {
+  for (const [name, set] of exprSetters) {
+    const v = values[name] ?? 0;
+    if (v) expressions.set(name, v);
+    else expressions.delete(name);
+    setExpression(name, v);
+    set(v);
+  }
+}
 
 // --- right: lookAt ---
 const lookBox = $("lookat-sliders");
@@ -329,7 +342,8 @@ viewport.addEventListener("drop", (e) => {
   e.preventDefault();
   viewport.classList.remove("dragover");
   const file = e.dataTransfer?.files[0];
-  if (file) void useVrm(file);
+  if (file?.type.startsWith("image/")) void useImage(file);
+  else if (file) void useVrm(file);
 });
 /** Build the box man from a VRM file and show the VRM beside it. */
 async function useVrm(file: File) {
@@ -358,6 +372,70 @@ async function useVrm(file: File) {
   }
 }
 showSource();
+
+// --- image: drop a photo to set the shape, pose, expressions and lookAt (§7) ---
+const imageInfo = $("image-info");
+const imagePreview = $<HTMLCanvasElement>("image-preview");
+function loadImage(file: File): Promise<HTMLImageElement> {
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.src = url;
+  return img.decode().then(
+    () => img,
+    (err: unknown) => {
+      URL.revokeObjectURL(url);
+      throw err;
+    },
+  );
+}
+async function useImage(file: File) {
+  imageInfo.textContent = `推定中: ${file.name}（初回はモデルの読み込みに時間がかかります）`;
+  try {
+    const img = await loadImage(file);
+    const { detectImage } = await import("./imagePose/detect");
+    const det = await detectImage(img);
+    if (!det.pose) throw new Error("人物が見つかりません");
+    // body shape -> the box man from the parameters (a VRM source is dropped)
+    const shape = estimateShape(det);
+    const next = { ...shape.params };
+    for (const [key, , min, max] of SHAPE_ROWS) next[key] = Math.min(max, Math.max(min, next[key]));
+    if (source) {
+      scene.remove(source.vrm.scene);
+      source.vrm.dispose();
+      source = undefined;
+    }
+    params = next;
+    rebuild();
+    showSource();
+    // pose: fit to the new box man's T-Pose
+    applyPose(model, {});
+    model.scene.updateMatrixWorld(true);
+    const rest = new Map<string, Vec3>();
+    for (const bone of ["hips", ...profile.bones.map((b) => b.bone)]) {
+      const node = model.getBoneNode(bone);
+      if (node) {
+        const p = node.getWorldPosition(new THREE.Vector3());
+        rest.set(bone, [p.x, p.y, p.z]);
+      }
+    }
+    const fit = fitPose(det, { profile, limits: model.effective.limits, rest });
+    const warnings: Diagnostic[] = [...shape.warnings, ...fit.warnings].map((message) => ({ severity: "warning", message: `画像: ${message}` }));
+    setPose({ profile: profile.id, root: fit.root, muscles: fit.muscles }, false, warnings);
+    setExpressions(fit.expressions);
+    look.yaw = fit.look?.yaw ?? 0;
+    look.pitch = fit.look?.pitch ?? 0;
+    lookSetters[0]!.set(look.yaw);
+    lookSetters[1]!.set(look.pitch);
+    setLookAt();
+    showLook();
+    imagePreview.hidden = false;
+    drawPreview(imagePreview, img, det, fit.hands);
+    const found = [det.hands.length ? `手 ${det.hands.length}` : "", det.face ? "顔" : ""].filter(Boolean).join("・");
+    imageInfo.textContent = `${file.name}: 体${found ? "・" + found : ""}を検出（警告 ${warnings.length} 件はポーズ欄の下）`;
+  } catch (err) {
+    imageInfo.textContent = `推定失敗: ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
