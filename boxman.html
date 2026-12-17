@@ -34,6 +34,20 @@
         <div id="image-info" class="note">人物の写真をビューにドロップすると、体型・ポーズ・expression・lookAt を推定します（MediaPipe。画像はブラウザの外に出ません）</div>
         <canvas id="image-preview" hidden></canvas>
       </section>
+      <section>
+        <h2>webcam</h2>
+        <div class="buttons">
+          <button type="button" id="cam-start">開始</button>
+          <button type="button" id="cam-stop" disabled>停止</button>
+          <button type="button" id="cam-shape" disabled>体型を測る（1 秒）</button>
+        </div>
+        <label class="twist-switch"><input type="checkbox" id="cam-mirror" checked /> 鏡のように動かす（自分の右手 = box マンの左手）</label>
+        <label class="twist-switch"><input type="checkbox" id="cam-hands" checked /> 手（指）</label>
+        <label class="twist-switch"><input type="checkbox" id="cam-face" checked /> 顔（expression・lookAt）</label>
+        <div id="cam-sliders" class="value-sliders"></div>
+        <video id="cam-video" playsinline muted hidden></video>
+        <div id="cam-info" class="note">カメラの映像から、ポーズ・expression・lookAt を毎フレーム推定します（体型はそのまま）。映像はブラウザの外に出ません。</div>
+      </section>
     </aside>
     <div id="viewport"><div id="drop-hint">VRM（骨格）または人物の画像（体型・ポーズ）をここにドロップ</div></div>
     <aside id="panel" class="side-panel">

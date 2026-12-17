@@ -5,7 +5,9 @@ import { parseMusclesObject, parsePoseText, serializePoseText, type Diagnostic, 
 import { applyPose, loadVrmFromFile, type LoadedModel } from "./vrm/model";
 import { boxmanBodyScale, boxmanParams, createBoxman, type BoxmanModel, type BoxmanParams, type BoxmanSkeleton } from "./vrm/boxman";
 import { boxmanSkeletonFromVrm } from "./vrm/boxmanFromVrm";
-import { estimateShape, fitPose } from "./imagePose/fit";
+import { estimateShape, fitPose, type FitResult } from "./imagePose/fit";
+import { mirrorFit, smoothFit } from "./imagePose/stream";
+import type { VideoDetector } from "./imagePose/detect";
 import { drawPreview } from "./imagePose/preview";
 import { eyeAngles, type ExpressionPreset } from "./vrm/boxmanFace";
 import { MuscleGizmo } from "./gizmo/muscleGizmo";
@@ -17,7 +19,8 @@ import type { Quat, Vec3 } from "./muscles/math";
  * box man demo (boxman/README.md): body shape on the left, pose (text) / expressions / lookAt on the
  * right, the box man in the middle. Dropping a VRM builds the box man from its skeleton (§4), and the
  * VRM can be shown beside it with the same pose, expressions and lookAt. Dropping a photo of a person sets the
- * body shape, pose, expressions and lookAt from it (boxman/README.md §7, MediaPipe).
+ * body shape, pose, expressions and lookAt from it (boxman/README.md §7, MediaPipe); the webcam drives the
+ * pose, expressions and lookAt frame by frame (§7.4).
  */
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -231,13 +234,13 @@ $("expression-reset").addEventListener("click", () => {
   for (const set of exprSetters.values()) set(0);
 });
 /** Set all the expressions (missing: 0), sliders included. */
-function setExpressions(values: Partial<Record<ExpressionPreset, number>>) {
+function setExpressions(values: Partial<Record<ExpressionPreset, number>>, sliders = true) {
   for (const [name, set] of exprSetters) {
     const v = values[name] ?? 0;
     if (v) expressions.set(name, v);
     else expressions.delete(name);
     setExpression(name, v);
-    set(v);
+    if (sliders) set(v);
   }
 }
 
@@ -374,6 +377,36 @@ async function useVrm(file: File) {
 showSource();
 
 // --- image: drop a photo to set the shape, pose, expressions and lookAt (§7) ---
+let restCache: { model: BoxmanModel; rest: Map<string, Vec3> } | undefined;
+/** T-Pose world position of every bone head of the current box man (what the fit aims from). */
+function restPositions(): Map<string, Vec3> {
+  if (restCache?.model === model) return restCache.rest;
+  applyPose(model, {});
+  model.scene.updateMatrixWorld(true);
+  const rest = new Map<string, Vec3>();
+  for (const bone of ["hips", ...profile.bones.map((b) => b.bone)]) {
+    const node = model.getBoneNode(bone);
+    if (node) {
+      const p = node.getWorldPosition(new THREE.Vector3());
+      rest.set(bone, [p.x, p.y, p.z]);
+    }
+  }
+  applyPose(model, pose.muscles, pose.root);
+  restCache = { model, rest };
+  return rest;
+}
+/** Set the box man's parameters (from an image or the webcam): a VRM source is dropped. */
+function useParams(next: BoxmanParams) {
+  for (const [key, , min, max] of SHAPE_ROWS) next[key] = Math.min(max, Math.max(min, next[key]));
+  if (source) {
+    scene.remove(source.vrm.scene);
+    source.vrm.dispose();
+    source = undefined;
+  }
+  params = next;
+  rebuild();
+  showSource();
+}
 const imageInfo = $("image-info");
 const imagePreview = $<HTMLCanvasElement>("image-preview");
 function loadImage(file: File): Promise<HTMLImageElement> {
@@ -397,28 +430,9 @@ async function useImage(file: File) {
     if (!det.pose) throw new Error("人物が見つかりません");
     // body shape -> the box man from the parameters (a VRM source is dropped)
     const shape = estimateShape(det);
-    const next = { ...shape.params };
-    for (const [key, , min, max] of SHAPE_ROWS) next[key] = Math.min(max, Math.max(min, next[key]));
-    if (source) {
-      scene.remove(source.vrm.scene);
-      source.vrm.dispose();
-      source = undefined;
-    }
-    params = next;
-    rebuild();
-    showSource();
+    useParams({ ...shape.params });
     // pose: fit to the new box man's T-Pose
-    applyPose(model, {});
-    model.scene.updateMatrixWorld(true);
-    const rest = new Map<string, Vec3>();
-    for (const bone of ["hips", ...profile.bones.map((b) => b.bone)]) {
-      const node = model.getBoneNode(bone);
-      if (node) {
-        const p = node.getWorldPosition(new THREE.Vector3());
-        rest.set(bone, [p.x, p.y, p.z]);
-      }
-    }
-    const fit = fitPose(det, { profile, limits: model.effective.limits, rest });
+    const fit = fitPose(det, { profile, limits: model.effective.limits, rest: restPositions() });
     const warnings: Diagnostic[] = [...shape.warnings, ...fit.warnings].map((message) => ({ severity: "warning", message: `画像: ${message}` }));
     setPose({ profile: profile.id, root: fit.root, muscles: fit.muscles }, false, warnings);
     setExpressions(fit.expressions);
@@ -436,6 +450,140 @@ async function useImage(file: File) {
     imageInfo.textContent = `推定失敗: ${err instanceof Error ? err.message : String(err)}`;
   }
 }
+
+// --- webcam: the pose, expressions and lookAt follow the camera (§7.4) ---
+const camVideo = $<HTMLVideoElement>("cam-video");
+const camInfo = $("cam-info");
+const camStartButton = $<HTMLButtonElement>("cam-start");
+const camStopButton = $<HTMLButtonElement>("cam-stop");
+const camShapeButton = $<HTMLButtonElement>("cam-shape");
+const camMirror = $<HTMLInputElement>("cam-mirror");
+const camHands = $<HTMLInputElement>("cam-hands");
+const camFace = $<HTMLInputElement>("cam-face");
+let camSmoothing = 0.5;
+sliderRow($("cam-sliders"), "平滑化（0 = なし）", 0, 0.95, 0.05, camSmoothing, (v) => (camSmoothing = v));
+const cam: {
+  stream: MediaStream | undefined;
+  detector: VideoDetector | undefined;
+  running: boolean;
+  prev: FitResult | undefined;
+  /** last UI refresh (ms) and frames since */
+  uiAt: number;
+  frames: number;
+  lastT: number;
+  /** body shape being measured: samples until `until` */
+  shape: { until: number; samples: BoxmanParams[] } | undefined;
+} = { stream: undefined, detector: undefined, running: false, prev: undefined, uiAt: 0, frames: 0, lastT: 0, shape: undefined };
+const CAM_UI_MS = 200;
+const showCamMirror = () => camVideo.classList.toggle("mirror", camMirror.checked);
+camMirror.addEventListener("change", () => {
+  showCamMirror();
+  cam.prev = undefined;
+});
+showCamMirror();
+
+async function camStart() {
+  camStartButton.disabled = true;
+  camInfo.textContent = "カメラを起動中…";
+  try {
+    cam.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 }, audio: false });
+    camVideo.srcObject = cam.stream;
+    await camVideo.play();
+    camVideo.hidden = false;
+    camInfo.textContent = "モデルを読み込み中…";
+    const { videoDetector } = await import("./imagePose/detect");
+    cam.detector = await videoDetector("full");
+    cam.running = true;
+    cam.prev = undefined;
+    cam.uiAt = performance.now();
+    cam.frames = 0;
+    camStopButton.disabled = false;
+    camShapeButton.disabled = false;
+    requestAnimationFrame(camFrame);
+  } catch (err) {
+    camStop();
+    camInfo.textContent = `webcam を使えません: ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+
+function camStop() {
+  cam.running = false;
+  for (const t of cam.stream?.getTracks() ?? []) t.stop();
+  cam.stream = undefined;
+  camVideo.srcObject = null;
+  camVideo.hidden = true;
+  camStartButton.disabled = false;
+  camStopButton.disabled = true;
+  camShapeButton.disabled = true;
+  cam.shape = undefined;
+  // leave the last pose in the text and sliders
+  poseText.value = serializePoseText(pose, ctx());
+  for (const [name, set] of exprSetters) set(expressions.get(name) ?? 0);
+  camInfo.textContent = "停止しました（最後のポーズはそのまま）";
+}
+
+function camFrame() {
+  if (!cam.running || !cam.detector) return;
+  requestAnimationFrame(camFrame);
+  const now = performance.now();
+  // one detection per new video frame (timestamps must increase)
+  if (camVideo.readyState < 2 || now <= cam.lastT) return;
+  cam.lastT = now;
+  const det = cam.detector.detect(camVideo, now, { hands: camHands.checked, face: camFace.checked });
+  cam.frames++;
+  let warnings: string[] = [];
+  if (det.pose) {
+    if (cam.shape) {
+      cam.shape.samples.push(estimateShape(det).params);
+      if (now >= cam.shape.until) camShapeDone();
+    }
+    let r = fitPose(det, { profile, limits: model.effective.limits, rest: restPositions() });
+    if (camMirror.checked) r = mirrorFit(r, profile);
+    r = smoothFit(cam.prev, r, camSmoothing);
+    cam.prev = r;
+    warnings = r.warnings;
+    pose = { profile: profile.id, root: r.root, muscles: r.muscles };
+    applyPose(model, pose.muscles, pose.root);
+    if (source) applyVrmPose(source.vrm);
+    if (camFace.checked) {
+      setExpressions(r.expressions, false);
+      look.yaw = r.look?.yaw ?? 0;
+      look.pitch = r.look?.pitch ?? 0;
+      setLookAt();
+    }
+  }
+  // the text, sliders and warnings a few times a second
+  if (now - cam.uiAt >= CAM_UI_MS) {
+    const fps = (cam.frames * 1000) / (now - cam.uiAt);
+    cam.uiAt = now;
+    cam.frames = 0;
+    if (document.activeElement !== poseText) poseText.value = serializePoseText(pose, ctx());
+    showDiagnostics(warnings.map((message) => ({ severity: "warning", message: `webcam: ${message}` })));
+    for (const [name, set] of exprSetters) set(expressions.get(name) ?? 0);
+    lookSetters[0]!.set(look.yaw);
+    lookSetters[1]!.set(look.pitch);
+    showLook();
+    const measuring = cam.shape ? "・体型を測定中" : "";
+    camInfo.textContent = `${fps.toFixed(0)} fps（${cam.detector.delegate}）${det.pose ? "" : "・人物が見つかりません"}${measuring}`;
+  }
+}
+
+/** Average the body shape over the measured frames and rebuild the box man with it. */
+function camShapeDone() {
+  const samples = cam.shape?.samples ?? [];
+  cam.shape = undefined;
+  if (!samples.length) return;
+  const avg = { ...samples[0]! };
+  for (const key of Object.keys(avg) as Array<keyof BoxmanParams>) avg[key] = samples.reduce((a, p) => a + p[key], 0) / samples.length;
+  useParams(avg);
+  cam.prev = undefined;
+}
+
+camStartButton.addEventListener("click", () => void camStart());
+camStopButton.addEventListener("click", camStop);
+camShapeButton.addEventListener("click", () => {
+  cam.shape = { until: performance.now() + 1000, samples: [] };
+});
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {

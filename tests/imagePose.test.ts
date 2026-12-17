@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { defaultProfile as P, quatApproxEqual, quatFromMat3, mat3FromQuat, quatPow, quatMul, quatFromTo, quatRotate, type Quat, type Vec3 } from "../src/muscles";
 import { createBoxman, type BoxmanModel, type BoxmanParams } from "../src/vrm/boxman";
 import { applyPose } from "../src/vrm/model";
+import { mirrorFit, mirrorMuscleName, smoothFit } from "../src/imagePose/stream";
 import { assignHands, estimateShape, faceExpressions, fitPose, frameRotation, toSpec, type Detection, type Pt2 } from "../src/imagePose/fit";
 
 const V = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];
@@ -322,5 +323,66 @@ describe("image pose: expressions and lookAt (§7.3)", () => {
     expect(expressions).toEqual({ blinkLeft: 0.9, aa: 0.5, happy: 0.5 });
     // both eyes turn to the person's left, a little up
     expect(look).toEqual({ yaw: 15, pitch: 6 });
+  });
+});
+
+describe("webcam: mirror and smoothing (§7.4)", () => {
+  it("the mirrored fit is the fit of the mirrored person", () => {
+    // fit a pose, and the mirror pose; mirroring the first fit gives the second
+    const muscles: Record<string, number> = {
+      "leftUpperArm.abduction": -50,
+      "leftUpperArm.flexion": 40,
+      "leftLowerArm.flexion": 70,
+      "rightUpperLeg.flexion": 30,
+      "rightLowerLeg.flexion": 40,
+      "head.rotation": 20,
+      "head.lateral": -10,
+    };
+    const mirrored = Object.fromEntries(
+      Object.entries(muscles).map(([k, v]) => [mirrorMuscleName(k), /^head\.(lateral|rotation)$/.test(k) ? -v : v]),
+    );
+    const m = createBoxman(P);
+    const rest = restOf(m);
+    const fitOf = (ms: Record<string, number>) => {
+      applyPose(m, ms);
+      return fitPose(synth(m, rest, { hands: true, face: true }), { profile: P, limits: m.effective.limits, rest });
+    };
+    const a = mirrorFit(fitOf(muscles), P);
+    const b = fitOf(mirrored);
+    for (const k of new Set([...Object.keys(a.muscles), ...Object.keys(b.muscles)])) expect(a.muscles[k] ?? 0, k).toBeCloseTo(b.muscles[k] ?? 0, 0);
+    expect(quatApproxEqual(a.root.rotation, b.root.rotation, 1e-6)).toBe(true);
+  });
+
+  it("mirrors the expressions and the lookAt", () => {
+    const r = mirrorFit(
+      {
+        muscles: {},
+        root: { position: [0.1, 1, 0], rotation: [0, 0, 0, 1] },
+        expressions: { blinkLeft: 1, aa: 0.5 },
+        look: { yaw: 20, pitch: 5 },
+        hands: { left: 0 },
+        warnings: ["right の腕が見えないので、left の鏡像にしました", "leftLowerArm.twist: 173° → 90°（可動域でクランプ）"],
+      },
+      P,
+    );
+    expect(r.expressions).toEqual({ blinkRight: 1, aa: 0.5 });
+    expect(r.look).toEqual({ yaw: -20, pitch: 5 });
+    expect(r.root.position).toEqual([-0.1, 1, 0]);
+    expect(r.hands).toEqual({ right: 0 });
+    expect(r.warnings).toEqual(["left の腕が見えないので、right の鏡像にしました", "rightLowerArm.twist: 173° → 90°（可動域でクランプ）"]);
+  });
+
+  it("smooths toward the new frame", () => {
+    const base = { root: { position: [0, 1, 0] as Vec3, rotation: [0, 0, 0, 1] as Quat }, hands: {}, warnings: [] };
+    const prev = { ...base, muscles: { "head.flexion": 10, "spine.rotation": 4 }, expressions: { aa: 1 } };
+    const turn = Math.SQRT1_2;
+    const next = { ...base, root: { position: [0, 0.8, 0] as Vec3, rotation: [0, turn, 0, turn] as Quat }, muscles: { "head.flexion": 30 }, expressions: {} };
+    const s = smoothFit(prev, next, 0.75);
+    expect(s.muscles).toEqual({ "head.flexion": 15, "spine.rotation": 3 });
+    expect(s.expressions).toEqual({ aa: 0.75 });
+    expect(s.root.position[1]).toBeCloseTo(0.95, 12);
+    // a quarter of the 90° turn about Y
+    expect(quatApproxEqual(s.root.rotation, quatPow([0, turn, 0, turn], 0.25), 1e-12)).toBe(true);
+    expect(smoothFit(prev, next, 0)).toBe(next);
   });
 });

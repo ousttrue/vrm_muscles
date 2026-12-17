@@ -257,6 +257,17 @@ VRM 1.0 のプリセットのうち、neutral を除く 17 個を持ちます（
 
 ih と relaxed は 0 です。lookAt は、yaw =（eyeLookOutLeft − eyeLookInLeft + eyeLookInRight − eyeLookOutRight）/ 2 × 30°（+ = モデルの左）、pitch =（eyeLookUp − eyeLookDown の左右の平均）× 30° です。
 
+### 7.4 webcam
+
+カメラの映像から、ポーズ・expression・lookAt を毎フレーム推定して box マンを動かします（デモの左側の「webcam」）。
+
+- MediaPipe は動画モード（前のフレームから追跡する）で、ポーズは full モデル、GPU で動かします（だめなら CPU）。手と顔は、外すと速くなります。
+- 体型は変えません（いまの box マンのまま。VRM から作った box マンもそのまま動かせ、並べた VRM も同じポーズで動く）。「体型を測る」を押すと、1 秒間のフレームから §7.1 の値を平均して作り直します。
+- 鏡のように動かす（既定）：自分の右手で box マンの左手が動きます。マッスルは左右を入れ替えて同じ値（仕様の左右の規則）、正中の lateral / rotation は符号を反転、root の回転は YZ 面で鏡映、blinkLeft / blinkRight を入れ替え、lookAt の yaw を反転します。警告の左右も入れ替えます。プレビューの映像も左右反転して表示します。
+- 平滑化：前のフレームの値を割合 s だけ残します（マッスル・root の位置・expression・lookAt は線形、root の回転は球面補間）。s = 0 で平滑化なし。
+- ポーズのテキスト・スライダー・警告の表示は 0.2 秒ごとに更新します（ポーズ自体は毎フレーム）。停止すると、最後のポーズが残ります。
+- 映像はブラウザの外に出ません（§7 の CSP はここでも効きます）。カメラは https か localhost でだけ使えます。
+
 ## 8. 実装状況
 
 | 項目 | 状況 |
@@ -266,7 +277,8 @@ ih と relaxed は 0 です。lookAt は、yaw =（eyeLookOutLeft − eyeLookInL
 | VRM から作る（§4） | 実装済み（デモのビューに VRM をドロップ。VRM を並べて、同じポーズ・expression・lookAt で動かせる） |
 | 顔・expression（§5） | 実装済み |
 | lookAt・目のボーン（§6） | 実装済み（デモでは yaw / pitch を直接入れる） |
-| 画像から作る（§7） | 実験（デモのビューに画像をドロップ。webcam の動画は未実装） |
+| 画像から作る（§7） | 実験（デモのビューに画像をドロップ） |
+| webcam（§7.4） | 実験（デモの左側で開始。実機の GPU での速さは未確認） |
 | VRM ファイルとしての書き出し | 未実装（未決事項） |
 
 ## 未決事項
