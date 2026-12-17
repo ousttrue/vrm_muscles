@@ -40,7 +40,8 @@ renderer.setPixelRatio(window.devicePixelRatio);
 viewport.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x303236);
+// a different background under `npm run dev`, so the dev server is not mistaken for the deployed demo
+scene.background = new THREE.Color(import.meta.env.DEV ? 0x3a2f45 : 0x303236);
 const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 100);
 camera.position.set(0, 1.3, 3.2); // in front of the model (faces +Z)
 const controls = new OrbitControls(camera, renderer.domElement);
