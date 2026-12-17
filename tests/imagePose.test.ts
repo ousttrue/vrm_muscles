@@ -236,6 +236,53 @@ describe("image pose: fitting (§7.2)", () => {
   });
 });
 
+describe("image pose: limbs not seen (§7.2)", () => {
+  const muscles: Record<string, number> = {
+    "leftUpperArm.abduction": -60,
+    "leftUpperArm.flexion": 30,
+    "leftLowerArm.flexion": 60,
+    "leftLowerArm.twist": 30,
+    "leftIndexProximal.curl": 40,
+    "leftUpperLeg.flexion": 40,
+    "leftLowerLeg.flexion": 50,
+    "rightUpperLeg.flexion": 20,
+  };
+  const m = createBoxman(P);
+  const rest = restOf(m);
+  applyPose(m, muscles);
+  const full = synth(m, rest, { hands: true });
+  const fitAll = fitPose(full, { profile: P, limits: m.effective.limits, rest });
+  const hide = (det: Detection, idx: readonly number[]): Detection => ({
+    ...det,
+    pose: { ...det.pose!, visibility: det.pose!.visibility.map((v, i) => (idx.includes(i) ? 0 : v)) },
+  });
+
+  it("an arm or a leg not seen takes the other side's muscles (the mirror pose)", () => {
+    // right arm (shoulder, elbow, wrist) and right leg (hip, knee, ankle) hidden; the right hand is not found either
+    const det = hide({ ...full, hands: [full.hands[0]!] }, [12, 14, 16, 24, 26, 28]);
+    const fit = fitPose(det, { profile: P, limits: m.effective.limits, rest });
+    expect(fit.warnings).toEqual(["right の腕が見えないので、left の鏡像にしました", "right の脚が見えないので、left の鏡像にしました"]);
+    for (const bone of ["UpperArm", "LowerArm", "Hand", "IndexProximal", "UpperLeg", "LowerLeg", "Foot"]) {
+      for (const d of P.boneMap.get(`left${bone}`)!.muscles) {
+        const right = `right${d.name.slice(4)}`;
+        expect(fit.muscles[right] ?? 0, right).toBeCloseTo(fitAll.muscles[d.name] ?? 0, 6);
+      }
+    }
+    // stands on the lower foot, now that both legs are bent the same
+    applyPose(m, fit.muscles, fit.root);
+    m.scene.updateMatrixWorld(true);
+    const lowest = Math.min(...["leftFoot", "rightFoot", "leftToes", "rightToes"].map((b) => wp(m, b)[1] - rest.get(b)![1]));
+    expect(lowest).toBeCloseTo(0, 6);
+    applyPose(m, muscles);
+  });
+
+  it("with neither side seen, the limbs stay in the T-Pose", () => {
+    const fit = fitPose(hide(full, [11, 12, 13, 14, 15, 16]), { profile: P, limits: m.effective.limits, rest });
+    expect(fit.warnings).toEqual(["left の腕が見えないので動かしません", "right の腕が見えないので動かしません"]);
+    expect(Object.keys(fit.muscles).filter((k) => /Arm|Hand|Thumb|Index|Middle|Ring|Little/.test(k))).toEqual([]);
+  });
+});
+
 describe("image pose: expressions and lookAt (§7.3)", () => {
   it("maps the blendshapes to the presets", () => {
     const { expressions, look } = faceExpressions({

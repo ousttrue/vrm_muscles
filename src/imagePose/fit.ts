@@ -191,6 +191,31 @@ const PARENT: Readonly<Record<string, string>> = (() => {
   return p;
 })();
 
+const ARM_BONES: readonly string[] = [
+  "UpperArm",
+  "LowerArm",
+  "Hand",
+  ...FINGER_LM.flatMap(([f, segs]) => segs.map((seg) => f + seg)),
+];
+const LEG_BONES: readonly string[] = ["UpperLeg", "LowerLeg", "Foot", "Toes"];
+const other = (s: Side): Side => (s === "left" ? "right" : "left");
+
+/**
+ * A limb that is not seen copies the other side's muscles (the mirror pose); with neither side seen, both
+ * stay in the T-Pose.
+ */
+function mirrorUnseen(f: Fitter, seen: readonly Side[], what: string, bones: readonly string[], warnings: string[]) {
+  for (const s of SIDES) {
+    if (seen.includes(s)) continue;
+    if (seen.includes(other(s))) {
+      f.mirror(other(s), s, bones);
+      warnings.push(`${s} の${what}が見えないので、${other(s)} の鏡像にしました`);
+    } else {
+      warnings.push(`${s} の${what}が見えないので動かしません`);
+    }
+  }
+}
+
 /** Share of the hips -> shoulders rotation reached at each trunk bone (spine, chest, upperChest). */
 const TRUNK_SHARE: ReadonlyArray<[string, number]> = [
   ["spine", 0.45],
@@ -316,6 +341,26 @@ class Fitter {
       this.setLocal(bone, quatFromTo(restDir, quatRotate(quatConjugate(this.parentWorld(bone)), dir)));
     }
   }
+  /**
+   * Give the `to` side's bones the `from` side's muscle values (same values = mirror pose), clamped to the
+   * `to` side's limits. `bones`: names without the side, parents first.
+   */
+  mirror(from: Side, to: Side, bones: readonly string[]) {
+    for (const name of bones) {
+      const def = this.input.profile.boneMap.get(`${to}${name}`);
+      if (!def) continue;
+      const kept: Record<string, number> = {};
+      for (const m of def.muscles) {
+        const lim = this.input.limits.get(m.name);
+        const v = this.muscles[`${from}${m.name.slice(to.length)}`];
+        if (!lim || v === undefined) continue;
+        const c = clampDeg(v, lim);
+        kept[m.name] = c;
+        if (Math.abs(c) >= 0.05) this.muscles[m.name] = c;
+      }
+      this.world.set(def.bone, quatMul(this.parentWorld(def.bone), boneRotation(def, kept)));
+    }
+  }
   /** World position of a bone head by forward kinematics from the hips at `hips`. */
   position(bone: string, hips: Vec3): Vec3 {
     const p = PARENT[bone];
@@ -370,12 +415,9 @@ export function fitPose(det: Detection, input: FitInput): FitResult {
   }
 
   // arms
-  for (const s of SIDES) {
+  const armsSeen = SIDES.filter((s) => seen(SIDE_LM[s].sh, SIDE_LM[s].el, SIDE_LM[s].wr));
+  for (const s of armsSeen) {
     const lm = SIDE_LM[s];
-    if (!seen(lm.sh, lm.el, lm.wr)) {
-      warnings.push(`${s} の腕が見えないので動かしません`);
-      continue;
-    }
     const b = (name: string) => `${s}${name}`;
     const hi = hands[s];
     const hand = hi === undefined ? undefined : det.hands[hi]!.world.map(toSpec);
@@ -416,14 +458,12 @@ export function fitPose(det: Detection, input: FitInput): FitResult {
     }
   }
 
+  mirrorUnseen(f, armsSeen, "腕", ARM_BONES, warnings);
+
   // legs
-  let lowest: number | undefined;
-  for (const s of SIDES) {
+  const legsSeen = SIDES.filter((s) => seen(SIDE_LM[s].hip, SIDE_LM[s].knee, SIDE_LM[s].ank));
+  for (const s of legsSeen) {
     const lm = SIDE_LM[s];
-    if (!seen(lm.hip, lm.knee, lm.ank)) {
-      warnings.push(`${s} の脚が見えないので動かしません`);
-      continue;
-    }
     const b = (name: string) => `${s}${name}`;
     const thigh = sub(w(lm.knee), w(lm.hip));
     const shin = sub(w(lm.ank), w(lm.knee));
@@ -439,11 +479,16 @@ export function fitPose(det: Detection, input: FitInput): FitResult {
       const restTip = add(footToToes, [0, 0, footToToes[2] / 2]);
       f.aim(b("Foot"), normalize(restTip), sub(w(lm.foot), w(lm.ank)));
     }
-    const hips = f.rest("hips");
-    for (const bone of [b("Foot"), b("Toes")]) {
-      const y = f.position(bone, hips)[1] - f.rest(bone)[1];
-      lowest = lowest === undefined ? y : Math.min(lowest, y);
-    }
+  }
+  mirrorUnseen(f, legsSeen, "脚", LEG_BONES, warnings);
+  // stand on the lowest foot (legs in the T-Pose when neither is seen)
+  let lowest: number | undefined;
+  if (legsSeen.length) {
+    for (const s of SIDES)
+      for (const bone of [`${s}Foot`, `${s}Toes`]) {
+        const y = f.position(bone, f.rest("hips"))[1] - f.rest(bone)[1];
+        lowest = lowest === undefined ? y : Math.min(lowest, y);
+      }
   }
   const restHips = f.rest("hips");
   const root = { position: [0, restHips[1] - (lowest ?? 0), 0] as Vec3, rotation: hipsRot };
