@@ -2,6 +2,7 @@
 
 VRM のポーズを「マッスル」（1 ボーン × 1 軸の回転角、度数）で表します。全マッスル 0° が VRM 1.0 の T-Pose です。
 仕様書は [`SYNKAI_tpose_muscles.md`](SYNKAI_tpose_muscles.md) を参照してください。
+Unity Mecanim のマッスルとの対比（どちらにどのマッスルがあるか）は [`mecanim.md`](mecanim.md) にあります。
 
 **デモ: https://ousttrue.github.io/vrm_muscles/**
 
