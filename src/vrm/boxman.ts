@@ -45,6 +45,8 @@ const COLORS = {
   iris: [0.03, 0.03, 0.05],
   brow: [0.08, 0.04, 0.02],
   joint: [0.05, 0.05, 0.055],
+  /** a bone that is not driven directly (lowerarm_twist in the VRMC_node_constraint mode) */
+  inactive: "#8a8a8a",
 } as const;
 
 /**
@@ -241,6 +243,7 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
   };
   const sideMat = { center: material(COLORS.center), left: material(COLORS.left), right: material(COLORS.right) };
   const jointMat = material(COLORS.joint);
+  const inactiveMat = material(COLORS.inactive);
 
   /** Mark a mesh as belonging to a bone, for picking. */
   const tag = <T extends THREE.Object3D>(o: T, bone: string): T => {
@@ -285,14 +288,25 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
    * 2 = two crossed cylinders, gimbal style: the outer axis is fixed to the parent bone,
    * the inner one moves with the bone (so both always lie on the actual rotation axes).
    * An axis along the bone (twist) is shown as a collar around the box instead of a buried cylinder.
+   * `defs`: the profile whose muscles the joint shows (the control profile; see setControlProfile).
    */
-  const addJoint = (bone: string, node: THREE.Object3D, parentNode: THREE.Object3D | undefined, along: V3, half: number, r: number) => {
-    const muscles = (profile.boneMap.get(bone)?.muscles ?? []).filter((m) => effective.limits.has(m.name));
+  type JointArgs = [node: THREE.Object3D, parentNode: THREE.Object3D | undefined, along: V3, half: number, r: number];
+  const jointArgs = new Map<string, JointArgs>();
+  /** bone -> its joint meshes and how many muscles they show */
+  const joints = new Map<string, { meshes: THREE.Mesh[]; dof: number }>();
+  const enabledMuscles = (defs: Profile, bone: string) => (defs.boneMap.get(bone)?.muscles ?? []).filter((m) => effective.limits.has(m.name));
+  const addJoint = (bone: string, node: THREE.Object3D, parentNode: THREE.Object3D | undefined, along: V3, half: number, r: number, defs: Profile = profile) => {
+    jointArgs.set(bone, [node, parentNode, along, half, r]);
+    const muscles = enabledMuscles(defs, bone);
+    const meshes: THREE.Mesh[] = [];
+    joints.set(bone, { meshes, dof: muscles.length });
     if (muscles.length === 0 || muscles.length >= 3) {
       const geom = new THREE.SphereGeometry(r, 10, 6);
       geoms.push(geom);
       // a 3-DOF ball is the trunk's green; the hips (root, no muscles) ball stays dark
-      node.add(tag(new THREE.Mesh(geom, muscles.length >= 3 ? sideMat.center : jointMat), bone));
+      const ball = tag(new THREE.Mesh(geom, muscles.length >= 3 ? sideMat.center : jointMat), bone);
+      node.add(ball);
+      meshes.push(ball);
       return;
     }
     muscles.forEach((m, i) => {
@@ -303,6 +317,7 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
         : new THREE.CylinderGeometry(r, r, 2 * (half + CYLINDER_OVERHANG), 12); // hinge across the box
       geoms.push(geom);
       const mesh = tag(new THREE.Mesh(geom, jointMat), bone); // the outer cylinder still belongs to this bone
+      meshes.push(mesh);
       mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...m.axis));
       if (outer) {
         // fixed in the parent frame at this bone's head (bone frames are aligned with the model at rest)
@@ -368,6 +383,27 @@ export function createBoxman(profile: Profile, shape = new BodyShape()): LoadedM
     getBoneNode: (bone) => nodes.get(bone) ?? null,
     setHover: (bone) => outlines.setHover(bone),
     setSelected: (bone) => outlines.setSelected(bone),
+    setControlProfile: (defs) => {
+      // rebuild the joints whose degrees of freedom changed (lowerarm_twist constraint mode: the hand
+      // becomes 3-DOF). Bones the control profile does not have keep their joint.
+      for (const [bone, args] of jointArgs) {
+        if (!defs.boneMap.has(bone)) continue;
+        const cur = joints.get(bone)!;
+        if (enabledMuscles(defs, bone).length === cur.dof) continue;
+        for (const m of cur.meshes) {
+          m.removeFromParent();
+          m.geometry.dispose();
+          geoms.splice(geoms.indexOf(m.geometry), 1);
+        }
+        addJoint(bone, ...args, defs);
+      }
+    },
+    setBoneInactive: (bone, inactive) => {
+      const box = boxes.get(bone);
+      if (!box) return;
+      const side = bone.startsWith("left") ? "left" : bone.startsWith("right") ? "right" : "center";
+      box.material = inactive ? inactiveMat : sideMat[side];
+    },
     pickBone: (ray) => {
       raycaster.ray.copy(ray);
       for (const hit of raycaster.intersectObject(scene, true)) {

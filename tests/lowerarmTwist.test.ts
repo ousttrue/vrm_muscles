@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { VRMHumanoid, type VRM } from "@pixiv/three-vrm";
 import {
   boneRotation,
+  constraintControlProfile,
   decomposeBone,
   defaultProfile,
   foldedChildDef,
@@ -11,10 +12,11 @@ import {
   lowerarmTwistProfile as T,
   poseRotations,
   quatApproxEqual,
+  splitRoll,
   twistBones,
 } from "../src/muscles";
 import { createBoxman } from "../src/vrm/boxman";
-import { applyPose, exportVrma, poseFromVrma } from "../src/vrm/model";
+import { applyPose, exportVrma, poseFromVrma, setTwistConstraint } from "../src/vrm/model";
 import { setupLowerArmTwist } from "../src/vrm/lowerarmTwist";
 
 const values: Record<string, number> = {
@@ -239,5 +241,130 @@ describe("lowerarm_twist on a VRM (VRMC_node_constraint fallback)", () => {
     const q = boneRotation(T.boneMap.get("leftLowerArmTwist")!, { "leftLowerArmTwist.twist": 60 });
     const twistQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (60 * Math.PI) / 180);
     expect(quatApproxEqual(q, [twistQ.x, twistQ.y, twistQ.z, twistQ.w], 1e-12)).toBe(true);
+  });
+});
+
+describe("VRMC_node_constraint mode (hand roll propagates to the forearm)", () => {
+  const C = constraintControlProfile(T);
+  const wq = (o: THREE.Object3D) => o.getWorldQuaternion(new THREE.Quaternion());
+
+  it("control profile: no twist bone, the hand has twist / flexion / deviation, same muscle names", () => {
+    expect(C.id).toBe(T.id);
+    expect(C.boneMap.has("leftLowerArmTwist")).toBe(false);
+    expect(C.boneMap.get("leftHand")!.muscles.map((m) => m.name)).toEqual(["leftLowerArmTwist.twist", "leftHand.flexion", "leftHand.deviation"]);
+    expect(new Set(C.muscleNames)).toEqual(new Set(T.muscleNames));
+  });
+
+  it("splitRoll: twist about the axis, and twist * rest = q", () => {
+    const q = boneRotation(C.boneMap.get("leftHand")!, values);
+    const [roll, rest] = splitRoll(q, [1, 0, 0]);
+    expect(roll[1]).toBe(0);
+    expect(roll[2]).toBe(0);
+    const t = new THREE.Quaternion(...roll).multiply(new THREE.Quaternion(...rest));
+    expect(t.angleTo(new THREE.Quaternion(...q))).toBeLessThan(1e-6); // angleTo: acos precision
+    // no hand bend: the roll is the twist muscle itself
+    const [r2] = splitRoll(boneRotation(C.boneMap.get("leftHand")!, { "leftLowerArmTwist.twist": 70 }), [1, 0, 0]);
+    expect((2 * Math.atan2(r2[0], r2[3]) * 180) / Math.PI).toBeCloseTo(70, 9);
+  });
+
+  it("box man: switching keeps the hand's world rotation; on = the twist bone takes the hand's roll", () => {
+    const off = createBoxman(T);
+    const on = createBoxman(T);
+    setTwistConstraint(on, T, true);
+    expect(on.effective.profile.boneMap.has("leftLowerArmTwist")).toBe(false);
+    expect(on.gizmoParent!("leftHand")).toBe(on.getBoneNode("leftLowerArm"));
+    // the twist bone's box turns gray (not driven directly), and back on off
+    const boxColor = (m: typeof on, b: string) => {
+      const box = m.getBoneNode(b)!.children.find((c) => (c as THREE.Mesh).isMesh && c.userData.bone === b && (c as THREE.Mesh).geometry.type === "BoxGeometry") as THREE.Mesh;
+      return (box.material as THREE.MeshStandardMaterial).color.getHexString();
+    };
+    expect(boxColor(on, "leftLowerArmTwist")).not.toBe(boxColor(off, "leftLowerArmTwist"));
+    expect(boxColor(on, "leftLowerArm")).toBe(boxColor(off, "leftLowerArm"));
+    applyPose(off, values);
+    applyPose(on, values);
+    off.scene.updateMatrixWorld(true);
+    on.scene.updateMatrixWorld(true);
+    for (const b of ["leftHand", "leftIndexDistal", "rightHand"]) {
+      expect(wq(on.getBoneNode(b)!).angleTo(wq(off.getBoneNode(b)!)), b).toBeLessThan(1e-6);
+      expect(on.getBoneNode(b)!.getWorldPosition(new THREE.Vector3()).distanceTo(off.getBoneNode(b)!.getWorldPosition(new THREE.Vector3())), b).toBeLessThan(1e-9);
+    }
+    const tw = on.getBoneNode("leftLowerArmTwist")!.quaternion;
+    const [roll] = splitRoll(boneRotation(C.boneMap.get("leftHand")!, values), [1, 0, 0]);
+    expect(tw.angleTo(new THREE.Quaternion(...roll))).toBeLessThan(1e-9);
+    // with the hand bent, the propagated roll differs from the twist muscle (constraint semantics)
+    expect(Math.abs((tw.angleTo(new THREE.Quaternion()) * 180) / Math.PI - 70)).toBeGreaterThan(0.1);
+
+    // and back off: the twist bone has its own value again
+    setTwistConstraint(on, T, false);
+    applyPose(on, values);
+    expect(on.getBoneNode("leftLowerArmTwist")!.quaternion.angleTo(off.getBoneNode("leftLowerArmTwist")!.quaternion)).toBeLessThan(1e-6);
+    expect(on.gizmoParent).toBeUndefined();
+    expect(boxColor(on, "rightLowerArmTwist")).toBe(boxColor(off, "rightLowerArmTwist"));
+  });
+
+  it("box man: the hand's joint is a 3-DOF ball in the constraint mode, crossed cylinders otherwise", () => {
+    const m = createBoxman(T);
+    const jointsOf = (b: string) => {
+      const out: string[] = [];
+      m.scene.traverse((o) => {
+        const g = (o as THREE.Mesh).geometry;
+        if ((o as THREE.Mesh).isMesh && o.userData.bone === b && g.type !== "BoxGeometry") out.push(g.type);
+      });
+      return out.sort();
+    };
+    const cylinders = ["CylinderGeometry", "CylinderGeometry"];
+    for (const side of ["left", "right"]) expect(jointsOf(`${side}Hand`)).toEqual(cylinders);
+    const twistBefore = jointsOf("leftLowerArmTwist");
+    setTwistConstraint(m, T, true);
+    for (const side of ["left", "right"]) expect(jointsOf(`${side}Hand`)).toEqual(["SphereGeometry"]);
+    expect(jointsOf("leftLowerArmTwist")).toEqual(twistBefore); // unchanged (collar)
+    expect(jointsOf("leftLowerArm")).toEqual(["CylinderGeometry"]); // other bones unchanged
+    setTwistConstraint(m, T, false);
+    for (const side of ["left", "right"]) expect(jointsOf(`${side}Hand`)).toEqual(cylinders);
+  });
+
+  it("VRMA round trip in the constraint mode", () => {
+    const on = createBoxman(T);
+    setTwistConstraint(on, T, true);
+    const r = poseFromVrma(on, exportVrma(on, values));
+    expect(r.diagnostics).toEqual([]);
+    for (const [k, v] of Object.entries(values)) expect(r.muscles[k], k).toBeCloseTo(v, 2);
+  });
+
+  it("VRM: off drives the helper by the twist value, on by the roll constraint (= the proxy's roll)", () => {
+    const { vrm, lower } = miniVrm();
+    const rig = setupLowerArmTwist(vrm, T);
+    const helper = lower.children.find((c) => c.name === "leftLowerArmTwist")!;
+    const proxy = rig.getBoneNode("leftLowerArmTwist")!;
+    const normHand = vrm.humanoid.getNormalizedBoneNode("leftHand")!;
+    const twist = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (70 * Math.PI) / 180);
+    // flexion then deviation: a bend about one axis alone would be pure swing and keep the roll exact
+    const bend = new THREE.Quaternion()
+      .setFromAxisAngle(new THREE.Vector3(0, 0, -1), (40 * Math.PI) / 180)
+      .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, -1, 0), (-25 * Math.PI) / 180));
+
+    // off: twist bone 70°, hand bent 30° -> helper rolls exactly 70°
+    rig.constraintEnabled = false;
+    proxy.quaternion.copy(twist);
+    normHand.quaternion.copy(bend);
+    rig.update(() => vrm.humanoid.update());
+    vrm.scene.updateMatrixWorld(true);
+    expect(wq(helper).angleTo(twist)).toBeLessThan(1e-6);
+    const handOff = wq(vrm.humanoid.getRawBoneNode("leftHand")!);
+
+    // on: the same hand rotation, split as applyPose does; the helper follows by the constraint
+    const folded: [number, number, number, number] = (() => {
+      const q = twist.clone().multiply(bend);
+      return [q.x, q.y, q.z, q.w];
+    })();
+    const [roll, rest] = splitRoll(folded, [1, 0, 0]);
+    rig.constraintEnabled = true;
+    proxy.quaternion.set(...roll);
+    normHand.quaternion.set(...rest);
+    rig.update(() => vrm.humanoid.update());
+    vrm.scene.updateMatrixWorld(true);
+    expect(wq(vrm.humanoid.getRawBoneNode("leftHand")!).angleTo(handOff)).toBeLessThan(1e-6); // same hand
+    expect(wq(helper).angleTo(new THREE.Quaternion(...roll))).toBeLessThan(1e-6);
+    expect(wq(helper).angleTo(twist)).toBeGreaterThan(1e-3); // the roll is not the 70° twist
   });
 });

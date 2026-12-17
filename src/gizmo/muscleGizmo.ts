@@ -302,7 +302,9 @@ export class MuscleGizmo {
     if (!node || !node.parent) return;
     node.updateWorldMatrix(true, false);
     const center = new THREE.Vector3().setFromMatrixPosition(node.matrixWorld);
-    const parentQ = node.parent.getWorldQuaternion(new THREE.Quaternion());
+    // the muscles' frame: the parent bone, unless the model says otherwise (lowerarm_twist constraint mode)
+    const frame = model.gizmoParent?.(this.selected.bone) ?? node.parent;
+    const parentQ = frame.getWorldQuaternion(new THREE.Quaternion());
     const values = this.opt.getValues();
     const enabled = (n: string) => model.effective.limits.has(n);
     const dir = this.boneDirSpec(this.selected.bone);

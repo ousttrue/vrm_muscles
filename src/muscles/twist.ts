@@ -1,5 +1,5 @@
-import { quatMul, type Quat } from "./math";
-import type { BoneDef, Profile } from "./profile";
+import { quatConjugate, quatMul, type Quat, type Vec3 } from "./math";
+import type { BoneDef, MuscleDef, Profile } from "./profile";
 
 /**
  * lowerarm_twist experiment (lowerarm_twist/README.md, not part of the spec).
@@ -62,4 +62,34 @@ export function foldedChildDef(profile: Profile, t: TwistBone): BoneDef {
     side: child.side,
     muscles: [...twist.muscles, ...child.muscles].map((m, order) => ({ ...m, order })),
   };
+}
+
+/**
+ * Control profile for the VRMC_node_constraint mode: the model is driven as a VRM would be, with no
+ * twist bone. The twist bones are removed and each hand gets the folded muscles (twist, flexion,
+ * deviation), so the twist is edited as the hand's roll. Muscle names and the profile id are kept,
+ * so poses (text / JSON) are the same in both modes.
+ */
+export function constraintControlProfile(profile: Profile): Profile {
+  const pairs = twistBones(profile);
+  const folded = new Map(pairs.map((t) => [t.child, foldedChildDef(profile, t)]));
+  const twist = new Set(pairs.map((t) => t.twist));
+  const bones = profile.bones.filter((b) => !twist.has(b.bone)).map((b) => folded.get(b.bone) ?? b);
+  const boneMap = new Map(bones.map((b) => [b.bone, b]));
+  const muscleMap = new Map<string, MuscleDef>();
+  for (const b of bones) for (const m of b.muscles) muscleMap.set(m.name, m);
+  return { id: profile.id, bones, boneMap, muscleMap, muscleNames: [...muscleMap.keys()] };
+}
+
+/**
+ * What a roll constraint (VRMC_node_constraint-1.0, weight 1) takes from a rotation: its twist about
+ * `axis` in the swing-twist decomposition q = swing * twist. Returns [twist, swing-part left for the
+ * child] with twist * rest = q.
+ */
+export function splitRoll(q: Quat, axis: Vec3): [Quat, Quat] {
+  const d = q[0] * axis[0] + q[1] * axis[1] + q[2] * axis[2];
+  const n = Math.hypot(d, q[3]);
+  // 180° swing: the twist is undefined; keep none
+  const twist: Quat = n < 1e-12 ? [0, 0, 0, 1] : [(axis[0] * d) / n, (axis[1] * d) / n, (axis[2] * d) / n, q[3] / n];
+  return [twist, quatMul(quatConjugate(twist), q)];
 }

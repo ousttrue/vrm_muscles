@@ -16,6 +16,10 @@ import { twistBones, type TwistBone } from "../muscles/twist";
  * - constraint: a roll constraint (source: raw Hand, rollAxis X, weight 1) makes the helper copy the
  *   hand's roll, so the skin twists gradually along the forearm instead of only at the wrist.
  *
+ * `constraintEnabled` switches how the helper is driven: true = by the roll constraint (what a VRM
+ * player does); false = directly by the twist bone's rotation, as if the helper were a real
+ * lowerarm_twist humanoid bone.
+ *
  * On the pose side, the profile's twist bone exists as a proxy node in the normalized rig
  * (LowerArm -> proxy -> Hand), so the gizmo and picking see the same hierarchy as on the box man.
  * The raw rig only has LowerArm -> Hand, so before each vrm.update() the twist is folded into the
@@ -25,8 +29,10 @@ import { twistBones, type TwistBone } from "../muscles/twist";
 export interface LowerArmTwistRig {
   /** Normalized proxy node of a twist bone, or undefined for other bones. */
   getBoneNode(bone: string): THREE.Object3D | undefined;
-  /** Wraps vrm.update(dt): fold, update, unfold, run the constraints. */
+  /** Wraps vrm.update(dt): fold, update, unfold, then drive the helpers (constraint or direct). */
   update(vrmUpdate: () => void): void;
+  /** true: helpers follow the hand by the roll constraint; false: helpers copy the twist bone. */
+  constraintEnabled: boolean;
   /** One line per side, for the UI. */
   readonly summary: string[];
   /** The VRMC_node_constraint-1.0 extension each helper node would carry in the glTF. */
@@ -38,13 +44,21 @@ interface Side {
   proxy: THREE.Object3D;
   normHand: THREE.Object3D;
   savedHand: THREE.Quaternion;
+  helper: THREE.Bone;
+  helperRest: THREE.Quaternion;
 }
 
 /**
  * Must be called right after loading (rest pose), after VRMUtils.combineSkeletons.
  * `nodeIndex` maps a raw node to its glTF node index (for the constraint JSON), if known.
  */
-export function setupLowerArmTwist(vrm: VRM, profile: Profile, nodeIndex: (o: THREE.Object3D) => number | undefined = () => undefined): LowerArmTwistRig {
+export function setupLowerArmTwist(
+  vrm: VRM,
+  profile: Profile,
+  nodeIndex: (o: THREE.Object3D) => number | undefined = () => undefined,
+  /** VRM 0.x turned to face +Z: the normalized frame is the world frame turned 180° about Y. */
+  turnedY180 = false,
+): LowerArmTwistRig {
   const sides: Side[] = [];
   const proxies = new Map<string, THREE.Object3D>();
   const manager = new VRMNodeConstraintManager();
@@ -71,7 +85,6 @@ export function setupLowerArmTwist(vrm: VRM, profile: Profile, nodeIndex: (o: TH
     proxy.add(normHand);
     normHand.position.sub(mid);
     proxies.set(def.twist, proxy);
-    sides.push({ def, proxy, normHand, savedHand: new THREE.Quaternion() });
 
     // raw rig: helper bone under LowerArm, halfway to Hand, rest world rotation = model frame
     const elbow = rawLower.getWorldPosition(new THREE.Vector3());
@@ -84,6 +97,7 @@ export function setupLowerArmTwist(vrm: VRM, profile: Profile, nodeIndex: (o: TH
     rawLower.add(helper);
     helper.updateMatrixWorld(true);
     helpers.set(rawLower, { helper, rawHand, name: def.twist });
+    sides.push({ def, proxy, normHand, savedHand: new THREE.Quaternion(), helper, helperRest: helper.quaternion.clone() });
 
     const c = new VRMRollConstraint(helper, rawHand);
     c.rollAxis = "X";
@@ -104,8 +118,10 @@ export function setupLowerArmTwist(vrm: VRM, profile: Profile, nodeIndex: (o: TH
     summary.push(`${s.def.twist}: 補助ノード + roll constraint（source ${s.def.child}, X, weight 1）、ウェイト移動 ${n} 頂点`);
   }
 
-  return {
+  const delta = new THREE.Quaternion();
+  const rig: LowerArmTwistRig = {
     getBoneNode: (bone) => proxies.get(bone),
+    constraintEnabled: false,
     update(vrmUpdate) {
       for (const s of sides) {
         s.savedHand.copy(s.normHand.quaternion);
@@ -113,11 +129,21 @@ export function setupLowerArmTwist(vrm: VRM, profile: Profile, nodeIndex: (o: TH
       }
       vrmUpdate();
       for (const s of sides) s.normHand.quaternion.copy(s.savedHand);
-      manager.update();
+      if (rig.constraintEnabled) {
+        manager.update();
+      } else {
+        // The helper's rest frame is the world frame, so its local delta is the twist in the world frame.
+        for (const s of sides) {
+          const q = s.proxy.quaternion;
+          delta.set(turnedY180 ? -q.x : q.x, q.y, turnedY180 ? -q.z : q.z, q.w);
+          s.helper.quaternion.copy(s.helperRest).multiply(delta);
+        }
+      }
     },
     summary,
     constraintJson,
   };
+  return rig;
 }
 
 /**

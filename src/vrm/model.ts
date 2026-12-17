@@ -12,7 +12,7 @@ import { assignMuscle, type PoseContext } from "../pose/pose";
 import type { PoseRoot } from "../pose/pose";
 import type { Diagnostic } from "../pose/pose";
 import { readMuscleExtension, type MuscleExtension } from "./extension";
-import { foldedChildDef, foldTwist, isTwistBone, twistBones } from "../muscles/twist";
+import { constraintControlProfile, foldedChildDef, foldTwist, isTwistBone, splitRoll, twistBones } from "../muscles/twist";
 import { setupLowerArmTwist, type LowerArmTwistRig } from "./lowerarmTwist";
 
 /** A posable humanoid: a loaded VRM, or the built-in box man. */
@@ -32,6 +32,10 @@ export interface LoadedModel {
   setHover?(bone: string | undefined): void;
   /** Optional: highlight the selected bone (the one showing the gizmo). */
   setSelected?(bone: string | undefined): void;
+  /** Optional: the profile the model is controlled with changed (box man: joint shapes follow it). */
+  setControlProfile?(profile: Profile): void;
+  /** Optional: show a bone as not directly driven (box man: gray). */
+  setBoneInactive?(bone: string, inactive: boolean): void;
   /** Per-frame update (VRM: transfer normalized -> raw bones, spring bones, ...). */
   update(dt: number): void;
   dispose(): void;
@@ -50,6 +54,13 @@ export interface LoadedModel {
   diagnostics: Diagnostic[];
   /** VRM with the lowerarm_twist profile: the generated helper nodes / constraints. */
   lowerArmTwist?: LowerArmTwistRig;
+  /**
+   * lowerarm_twist, VRMC_node_constraint mode (see setTwistConstraint): the twist is the hand's roll,
+   * and applyPose propagates it to the twist bone as a roll constraint would.
+   */
+  twistPropagation?: ReadonlyArray<{ twist: string; child: string; axis: Vec3 }>;
+  /** Optional: the node whose world rotation is the frame of a bone's muscles, if not its parent. */
+  gizmoParent?(bone: string): THREE.Object3D | null;
 }
 
 export async function loadVrmFromFile(file: File, profile: Profile): Promise<LoadedModel> {
@@ -87,7 +98,7 @@ export async function loadVrmFromUrl(url: string, profile: Profile): Promise<Loa
   // lowerarm_twist profile: add the helper nodes, skin weights and roll constraints (at rest)
   const lowerArmTwist =
     twistBones(profile).length > 0
-      ? setupLowerArmTwist(vrm, profile, (o) => gltf.parser.associations.get(o)?.nodes)
+      ? setupLowerArmTwist(vrm, profile, (o) => gltf.parser.associations.get(o)?.nodes, vrm0)
       : undefined;
 
   const getBoneNode = (bone: string) =>
@@ -140,6 +151,18 @@ export function applyPose(model: LoadedModel, values: MuscleValues, root?: PoseR
     if (vrm0) q = quatTurnY180(q);
     node.quaternion.set(q[0], q[1], q[2], q[3]);
   }
+  // VRMC_node_constraint mode: the hand carries the twist (folded); a roll constraint moves its roll
+  // (swing-twist about the twist axis, weight 1) to the twist bone. The hand's world rotation is unchanged.
+  for (const t of model.twistPropagation ?? []) {
+    const twistNode = model.getBoneNode(t.twist);
+    const hand = model.getBoneNode(t.child);
+    const handDef = effective.profile.boneMap.get(t.child);
+    if (!twistNode || !hand || !handDef) continue;
+    let [roll, rest] = splitRoll(boneRotation(handDef, values, enabled), t.axis);
+    if (vrm0) [roll, rest] = [quatTurnY180(roll), quatTurnY180(rest)];
+    twistNode.quaternion.set(roll[0], roll[1], roll[2], roll[3]);
+    hand.quaternion.set(rest[0], rest[1], rest[2], rest[3]);
+  }
   const hips = model.getBoneNode("hips");
   if (hips) {
     // root.position is in world space; the normalized rig root sits under vrm.scene (rotated for VRM 0.x).
@@ -157,6 +180,37 @@ export function applyPose(model: LoadedModel, values: MuscleValues, root?: PoseR
     } else {
       hips.quaternion.identity();
     }
+  }
+}
+
+/**
+ * lowerarm_twist profile: switch between the twist bone (off) and the VRMC_node_constraint mode (on).
+ * On: the model is controlled as a VRM would be (constraintControlProfile: no twist bone, the hand
+ * has twist / flexion / deviation), and the hand's roll propagates to the twist bone (applyPose; on a
+ * VRM, the helper bone is driven by the roll constraint). Off: the twist bone has its own ring.
+ * Muscle names are the same in both modes. No-op for profiles without twist bones.
+ */
+export function setTwistConstraint(model: LoadedModel, base: Profile, on: boolean): void {
+  const pairs = twistBones(base);
+  if (pairs.length === 0) return;
+  model.effective = { ...model.effective, profile: on ? constraintControlProfile(base) : base };
+  if (model.lowerArmTwist) model.lowerArmTwist.constraintEnabled = on;
+  model.setControlProfile?.(model.effective.profile);
+  // the twist bone only follows the hand in the constraint mode
+  for (const t of pairs) model.setBoneInactive?.(t.twist, on);
+  if (on) {
+    model.twistPropagation = pairs.map((t) => ({ twist: t.twist, child: t.child, axis: base.muscleMap.get(`${t.twist}.twist`)!.axis }));
+    const parentOf = new Map(pairs.map((t) => [t.child, t.parent]));
+    // the hand's muscles (twist first) are in the LowerArm frame, not the rolled twist bone's
+    model.gizmoParent = (bone) => {
+      const p = parentOf.get(bone);
+      return p ? model.getBoneNode(p) : null;
+    };
+  } else {
+    delete model.twistPropagation;
+    delete model.gizmoParent;
+    // the twist bone is written by applyPose again; reset it in case it is disabled
+    for (const t of pairs) model.getBoneNode(t.twist)?.quaternion.identity();
   }
 }
 

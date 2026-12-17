@@ -12,7 +12,7 @@ import {
   type Pose,
   type PoseContext,
 } from "./pose";
-import { applyPose, exportVrma, loadVrmFromFile, poseFromVrma, type LoadedModel } from "./vrm/model";
+import { applyPose, exportVrma, loadVrmFromFile, poseFromVrma, setTwistConstraint, type LoadedModel } from "./vrm/model";
 import { isVrma } from "./vrm/vrmaImport";
 import { createBoxman } from "./vrm/boxman";
 import { MuscleGizmo } from "./gizmo/muscleGizmo";
@@ -295,12 +295,31 @@ function setModel(next: LoadedModel, name: string) {
   model = next;
   const m = next;
   scene.add(m.scene);
-  sliders.build(profile, m.effective.limits, (b) => !!m.getBoneNode(b));
+  setTwistConstraint(m, profile, twistConstraint);
+  sliders.build(m.effective.profile, m.effective.limits, (b) => !!m.getBoneNode(b));
   gizmo.setModel(m);
   buildPresets();
   modelInfo.textContent = `${name} — ${m.label}、有効マッスル ${m.effective.limits.size} / ${profile.muscleNames.length}${m.extension.present ? "（拡張あり）" : ""}`;
   showTwistSetup(m);
 }
+
+// --- lowerarm_twist page: VRMC_node_constraint on / off ---
+// Off: the twist bone has its own ring. On: driven as a VRM (no twist bone): the hand gets a roll ring
+// and the roll propagates to the forearm by the roll constraint.
+let twistConstraint = false;
+const twistSwitch = document.getElementById("twist-constraint") as HTMLInputElement | null;
+twistSwitch?.addEventListener("change", () => {
+  twistConstraint = twistSwitch.checked;
+  if (!model) return;
+  const m = model;
+  const selected = gizmo.selectedBone;
+  setTwistConstraint(m, profile, twistConstraint);
+  sliders.build(m.effective.profile, m.effective.limits, (b) => !!m.getBoneNode(b));
+  gizmo.setModel(m);
+  // keep the selection if the bone still has rings (the twist bone has none in the constraint mode)
+  if (selected && (selected === "hips" || m.effective.profile.boneMap.has(selected))) gizmo.select(selected);
+  setPose(pose, "load");
+});
 
 /** lowerarm_twist page: what was generated on the loaded VRM (helper nodes, weights, constraints). */
 function showTwistSetup(m: LoadedModel) {

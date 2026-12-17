@@ -49,10 +49,22 @@ VRM Humanoid にはこのボーンがありません。そこで VRM を読み�
 ひねりの値そのものは、VRM 向けの形では Hand の回転に畳み込みます（`q_hand' = q_twist * q_hand`）。手のワールド回転は、ボーンを足した場合と一致します。
 `.vrma` の保存もこの形で、`LowerArmTwist` は出力しません。読み込むときは、手の回転を twist / flexion / deviation の 3 自由度として分解し直します。
 
+### VRMC_node_constraint スイッチ
+
+画面右のチェックボックスで、ひねりの動かし方を切り替えます。box マンと VRM の両方で効きます。マッスルの名前と値はどちらでも同じなので、切り替えてもポーズは変わりません。
+
+| | OFF（既定） | ON |
+| --- | --- | --- |
+| 想定 | `lowerarm_twist` ボーンがある世界 | 今の VRM（ボーンなし、constraint で代替） |
+| ひねりのリング | LowerArmTwist ボーン | Hand（外側から twist / flexion / deviation の 3 本。LowerArmTwist は選べない） |
+| 前腕（LowerArmTwist／補助ボーン） | twist の値で直接回す | 手の回転から roll を取り出して伝える（roll constraint、weight 1） |
+
+ON のとき、手のワールド回転は OFF と変わりません。前腕は、手の回転を swing-twist 分解した roll だけ回ります。VRM では three-vrm の roll constraint が補助ボーンを動かします。
+
 画面右の「lowerarm_twist の代替セットアップ」に、作ったノードと、各ノードが glTF で持つことになる `VRMC_node_constraint` の JSON を表示します。
 
 注意：
 
 - 設定はブラウザ内で読み込んだモデルにだけ行います。VRM ファイルとしての書き出しはまだできません。
-- 手首を曲げた状態でひねると、roll constraint が取り出す roll（swing-twist 分解）は twist の値と一致しません。これは constraint 方式の性質です。
+- 手首を flexion と deviation の両方で曲げた状態でひねると、ON で前腕に伝わる roll（swing-twist 分解）は twist の値と少しずれます。これは constraint 方式の性質です。曲げが 1 軸だけなら一致します。
 - モデルがすでに持っているひねり補助ボーンや constraint は考慮しません。
