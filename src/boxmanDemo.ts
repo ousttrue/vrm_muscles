@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { defaultProfile as profile } from "./muscles/profile";
-import { defaultContext, parsePoseText, serializePoseText, type Diagnostic, type Pose } from "./pose";
-import { applyPose } from "./vrm/model";
-import { boxmanBodyScale, boxmanParams, createBoxman, type BoxmanModel, type BoxmanParams } from "./vrm/boxman";
+import { parseMusclesObject, parsePoseText, serializePoseText, type Diagnostic, type Pose, type PoseContext } from "./pose";
+import { applyPose, loadVrmFromFile, type LoadedModel } from "./vrm/model";
+import { boxmanBodyScale, boxmanParams, createBoxman, type BoxmanModel, type BoxmanParams, type BoxmanSkeleton } from "./vrm/boxman";
+import { boxmanSkeletonFromVrm } from "./vrm/boxmanFromVrm";
 import { eyeAngles, type ExpressionPreset } from "./vrm/boxmanFace";
 import { MuscleGizmo } from "./gizmo/muscleGizmo";
 import { RootGizmo, type RootState } from "./gizmo/rootGizmo";
@@ -12,7 +13,8 @@ import type { Quat, Vec3 } from "./muscles/math";
 
 /**
  * box man demo (boxman/README.md): body shape on the left, pose (text) / expressions / lookAt on the
- * right, the box man in the middle.
+ * right, the box man in the middle. Dropping a VRM builds the box man from its skeleton (§4), and the
+ * VRM can be shown beside it with the same pose, expressions and lookAt.
  */
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -54,10 +56,15 @@ resize();
 let params: BoxmanParams = boxmanParams();
 let model: BoxmanModel = createBoxman(profile, params);
 scene.add(model.scene);
+/** The VRM the box man is built from (none: from the parameters). */
+let source: { name: string; skeleton: BoxmanSkeleton; vrm: LoadedModel } | undefined;
+/** Where the VRM stands, beside the box man (toward the model's right = screen left). */
+const VRM_OFFSET_X = -0.9;
 let pose: Pose = { profile: profile.id, muscles: {} };
 const expressions = new Map<ExpressionPreset, number>();
 const look = { yaw: 0, pitch: 0 };
-const ctx = defaultContext(profile);
+/** Muscle limits: the box man's (from a VRM: its bones and SYNKAI_tpose_muscles overrides). */
+const ctx = (): PoseContext => ({ profile, limits: model.effective.limits });
 
 function showDiagnostics(list: readonly Diagnostic[]) {
   diagList.replaceChildren(
@@ -72,9 +79,30 @@ function showDiagnostics(list: readonly Diagnostic[]) {
 
 function setPose(next: Pose, fromText: boolean, diagnostics: readonly Diagnostic[] = []) {
   pose = next;
-  if (!fromText) poseText.value = serializePoseText(pose, ctx);
-  showDiagnostics(diagnostics);
+  if (!fromText) poseText.value = serializePoseText(pose, ctx());
+  showDiagnostics([...(source?.vrm.diagnostics ?? []), ...diagnostics]);
   applyPose(model, pose.muscles, pose.root);
+  if (source) applyVrmPose(source.vrm);
+}
+
+/** The VRM beside the box man: the same pose (its scene is moved by the offset). */
+function applyVrmPose(vrm: LoadedModel) {
+  applyPose(vrm, pose.muscles, pose.root);
+}
+
+function setExpression(name: ExpressionPreset, w: number) {
+  model.setExpression(name, w);
+  source?.vrm.vrm?.expressionManager?.setValue(name, w);
+}
+
+function setLookAt() {
+  model.setLookAt(look.yaw, look.pitch);
+  const lookAt = source?.vrm.vrm?.lookAt;
+  if (lookAt) {
+    // three-vrm: yaw > 0 = toward the model's left, pitch > 0 = down
+    lookAt.yaw = look.yaw;
+    lookAt.pitch = -look.pitch;
+  }
 }
 
 /** Rebuild the box man for the current parameters, keeping pose, expressions, lookAt and selection. */
@@ -82,10 +110,11 @@ function rebuild() {
   const selected = gizmo?.selectedBone;
   scene.remove(model.scene);
   model.dispose();
-  model = createBoxman(profile, params);
+  model = createBoxman(profile, params, source?.skeleton);
   scene.add(model.scene);
   for (const [name, w] of expressions) model.setExpression(name, w);
-  model.setLookAt(look.yaw, look.pitch);
+  setLookAt();
+  showLook();
   applyPose(model, pose.muscles, pose.root);
   if (gizmo) {
     gizmo.setModel(model);
@@ -116,7 +145,7 @@ function sliderRow(parent: HTMLElement, label: string, min: number, max: number,
   });
   row.append(name, range, num);
   parent.appendChild(row);
-  return { set };
+  return { set, inputs: [range, num] };
 }
 
 // --- left: body shape ---
@@ -130,6 +159,7 @@ const SHAPE_ROWS: Array<[keyof BoxmanParams, string, number, number, number]> = 
 ];
 const shapeBox = $("shape-sliders");
 const shapeSetters = new Map<keyof BoxmanParams, (v: number) => void>();
+const shapeInputs: HTMLInputElement[] = [];
 for (const [key, label, min, max, step] of SHAPE_ROWS) {
   const row = sliderRow(shapeBox, label, min, max, step, params[key], (v) => {
     const next = { ...params, [key]: v };
@@ -143,9 +173,13 @@ for (const [key, label, min, max, step] of SHAPE_ROWS) {
     rebuild();
   });
   shapeSetters.set(key, row.set);
+  shapeInputs.push(...row.inputs);
 }
+/** Show the parameters (from a VRM: measured, read-only). */
 function refreshShapeSliders(except?: keyof BoxmanParams) {
-  for (const [key, set] of shapeSetters) if (key !== except) set(params[key]);
+  const shown = source ? model.params : params;
+  for (const [key, set] of shapeSetters) if (key !== except) set(shown[key]);
+  for (const input of shapeInputs) input.disabled = !!source;
 }
 $("shape-reset").addEventListener("click", () => {
   params = boxmanParams();
@@ -155,15 +189,15 @@ $("shape-reset").addEventListener("click", () => {
 
 // --- right: pose ---
 poseText.addEventListener("input", () => {
-  const r = parsePoseText(poseText.value, ctx);
+  const r = parsePoseText(poseText.value, ctx());
   setPose(r.pose, true, r.diagnostics);
 });
-poseText.addEventListener("blur", () => (poseText.value = serializePoseText(pose, ctx)));
+poseText.addEventListener("blur", () => (poseText.value = serializePoseText(pose, ctx())));
 const presetBox = $("presets");
 for (const p of PRESETS) {
   const b = Object.assign(document.createElement("button"), { type: "button", textContent: p.name });
   b.addEventListener("click", () => {
-    const r = parsePoseText(p.text, ctx);
+    const r = parsePoseText(p.text, ctx());
     setPose(pose.root ? { ...r.pose, root: pose.root } : r.pose, false, r.diagnostics);
   });
   presetBox.appendChild(b);
@@ -183,13 +217,13 @@ for (const [group, names] of EXPRESSION_GROUPS) {
   for (const name of names) {
     const row = sliderRow(exprBox, name, 0, 1, 0.01, 0, (v) => {
       expressions.set(name, v);
-      model.setExpression(name, v);
+      setExpression(name, v);
     });
     exprSetters.push(row.set);
   }
 }
 $("expression-reset").addEventListener("click", () => {
-  for (const name of expressions.keys()) model.setExpression(name, 0);
+  for (const name of expressions.keys()) setExpression(name, 0);
   expressions.clear();
   for (const set of exprSetters) set(0);
 });
@@ -197,26 +231,31 @@ $("expression-reset").addEventListener("click", () => {
 // --- right: lookAt ---
 const lookBox = $("lookat-sliders");
 const lookOutput = $("lookat-output");
-const showLook = () => {
-  const a = eyeAngles(look.yaw, look.pitch);
-  lookOutput.textContent = `目のボーンの回転: yaw ${a.yaw.toFixed(1)}°、pitch ${a.pitch.toFixed(1)}°（rangeMap: 入力 90° → 出力の最大）`;
-};
+function showLook() {
+  const max = source?.skeleton.lookAtInputMax;
+  const a = (side: 1 | -1) => eyeAngles(side, look.yaw, look.pitch, max);
+  const fmt = (side: 1 | -1) => `yaw ${a(side).yaw.toFixed(1)}°、pitch ${a(side).pitch.toFixed(1)}°`;
+  const range = max
+    ? `VRM の inputMaxValue: 内 ${max.horizontalInner}° / 外 ${max.horizontalOuter}° / 下 ${max.verticalDown}° / 上 ${max.verticalUp}°`
+    : "inputMaxValue: 90°";
+  lookOutput.textContent = `box マンの目のボーン: 左 ${fmt(1)}、右 ${fmt(-1)}（${range}）`;
+}
 const lookSetters = [
   sliderRow(lookBox, "yaw（+ = モデルの左）", -90, 90, 1, 0, (v) => {
     look.yaw = v;
-    model.setLookAt(look.yaw, look.pitch);
+    setLookAt();
     showLook();
   }),
   sliderRow(lookBox, "pitch（+ = 上）", -90, 90, 1, 0, (v) => {
     look.pitch = v;
-    model.setLookAt(look.yaw, look.pitch);
+    setLookAt();
     showLook();
   }),
 ];
 $("lookat-reset").addEventListener("click", () => {
   look.yaw = look.pitch = 0;
   for (const s of lookSetters) s.set(0);
-  model.setLookAt(0, 0);
+  setLookAt();
   showLook();
 });
 showLook();
@@ -257,7 +296,72 @@ gizmo = new MuscleGizmo({
 gizmo.setModel(model);
 setPose(pose, false);
 
+// --- VRM: drop to build the box man from it ---
+const vrmInfo = $("vrm-info");
+const showVrm = $<HTMLInputElement>("show-vrm");
+const fromParams = $<HTMLButtonElement>("from-params");
+function showSource() {
+  vrmInfo.textContent = source
+    ? `${source.name}（${source.vrm.label}）から生成。有効マッスル ${model.effective.limits.size} / ${profile.muscleNames.length}`
+    : "パラメーターから生成（VRM をビューにドロップすると、その骨格から作ります）";
+  showVrm.disabled = !source;
+  fromParams.disabled = !source;
+  refreshShapeSliders();
+}
+showVrm.addEventListener("change", () => {
+  if (source) source.vrm.scene.visible = showVrm.checked;
+});
+fromParams.addEventListener("click", () => {
+  if (!source) return;
+  scene.remove(source.vrm.scene);
+  source.vrm.dispose();
+  source = undefined;
+  rebuild();
+  setPose(pose, false);
+  showSource();
+});
+viewport.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  viewport.classList.add("dragover");
+});
+viewport.addEventListener("dragleave", () => viewport.classList.remove("dragover"));
+viewport.addEventListener("drop", (e) => {
+  e.preventDefault();
+  viewport.classList.remove("dragover");
+  const file = e.dataTransfer?.files[0];
+  if (file) void useVrm(file);
+});
+/** Build the box man from a VRM file and show the VRM beside it. */
+async function useVrm(file: File) {
+  vrmInfo.textContent = `読み込み中: ${file.name}`;
+  try {
+    const vrm = await loadVrmFromFile(file, profile);
+    const skeleton = boxmanSkeletonFromVrm(vrm, profile);
+    if (source) {
+      scene.remove(source.vrm.scene);
+      source.vrm.dispose();
+    }
+    source = { name: file.name, skeleton, vrm };
+    vrm.scene.position.set(VRM_OFFSET_X, 0, 0);
+    vrm.scene.visible = showVrm.checked;
+    scene.add(vrm.scene);
+    rebuild();
+    for (const [name, w] of expressions) setExpression(name, w);
+    setLookAt();
+    // re-read the pose against the new limits (clamped, warnings for missing bones)
+    const diag: Diagnostic[] = [];
+    const muscles = parseMusclesObject(pose.muscles, ctx(), diag);
+    setPose({ ...pose, muscles }, false, diag);
+    showSource();
+  } catch (err) {
+    vrmInfo.textContent = `読み込み失敗: ${err instanceof Error ? err.message : String(err)}`;
+  }
+}
+showSource();
+
+const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
+  source?.vrm.update(clock.getDelta());
   gizmo!.update();
   rootGizmo.update();
   renderer.render(scene, camera);

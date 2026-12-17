@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { GLTFLoader, type GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils, type VRM, type VRMHumanBoneName } from "@pixiv/three-vrm";
 import { applyOverrides, type EffectiveProfile, type Profile } from "../muscles/profile";
 import { boneRotation, type MuscleValues } from "../muscles/compose";
@@ -75,7 +75,11 @@ export async function loadVrmFromFile(file: File, profile: Profile): Promise<Loa
 export async function loadVrmFromUrl(url: string, profile: Profile): Promise<LoadedModel> {
   const loader = new GLTFLoader();
   loader.register((parser) => new VRMLoaderPlugin(parser));
-  const gltf = await loader.loadAsync(url);
+  return modelFromGltf(await loader.loadAsync(url), profile);
+}
+
+/** A loaded model from a glTF parsed with VRMLoaderPlugin registered. */
+export function modelFromGltf(gltf: GLTF, profile: Profile): LoadedModel {
   const vrm = gltf.userData.vrm as VRM | undefined;
   if (!vrm) throw new Error("This file is not a VRM (no VRMC_vrm / VRM extension found).");
 

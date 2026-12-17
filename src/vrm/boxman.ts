@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { applyOverrides, type Profile } from "../muscles/profile";
+import { applyOverrides, type ModelOverrides, type Profile } from "../muscles/profile";
 import type { LoadedModel } from "./model";
 import { BoxOutlines } from "./outline";
-import { createBoxmanFace, EXPRESSION_PRESETS, type ExpressionPreset } from "./boxmanFace";
+import { createBoxmanFace, EXPRESSION_PRESETS, type ExpressionPreset, type LookAtInputMax } from "./boxmanFace";
 
 /**
  * Built-in placeholder humanoid ("box man"), shown before a VRM is loaded.
@@ -125,39 +125,56 @@ function boneHeads(twist = false): Map<string, V3> {
 }
 
 /**
- * End of each bone's box. `k`: body scale (fixed lengths of the end bones), `top`: head top height.
- * Defaults: the base shape.
+ * End of each bone's box (boxman/README.md §3). Bones missing from `h` are skipped: a box ends at the next
+ * bone down the chain that is present. `k`: body scale (fixed lengths of the end bones), `top`: head top
+ * height. Defaults: the base shape.
  */
-function boneTails(h: Map<string, V3>, k = 1, top = 1.72): Map<string, V3> {
-  const g = (b: string) => h.get(b)!;
-  const t = new Map<string, V3>([
-    ["hips", g("spine")],
-    ["spine", g("chest")],
-    ["chest", g("upperChest")],
-    ["upperChest", g("neck")],
-    ["neck", g("head")],
-    ["head", [0, top, 0]],
-  ]);
-  for (const [side, s] of SIDES) {
-    t.set(`${side}UpperLeg`, g(`${side}LowerLeg`));
-    t.set(`${side}LowerLeg`, g(`${side}Foot`));
-    t.set(`${side}Foot`, g(`${side}Toes`));
-    t.set(`${side}Toes`, add(g(`${side}Toes`), [0, 0, 0.06 * k]));
-    t.set(`${side}Shoulder`, g(`${side}UpperArm`));
-    t.set(`${side}UpperArm`, g(`${side}LowerArm`));
-    if (h.has(`${side}LowerArmTwist`)) {
-      t.set(`${side}LowerArm`, g(`${side}LowerArmTwist`));
-      t.set(`${side}LowerArmTwist`, g(`${side}Hand`));
-    } else {
-      t.set(`${side}LowerArm`, g(`${side}Hand`));
+function boneTails(h: ReadonlyMap<string, V3>, k = 1, top = 1.72): Map<string, V3> {
+  const first = (...bones: string[]) => {
+    for (const b of bones) {
+      const p = h.get(b);
+      if (p) return p;
     }
-    t.set(`${side}Hand`, g(`${side}MiddleProximal`));
+    return undefined;
+  };
+  const t = new Map<string, V3>();
+  const set = (bone: string, p: V3 | undefined) => {
+    if (h.has(bone) && p) t.set(bone, p);
+  };
+  set("hips", first("spine"));
+  set("spine", first("chest", "upperChest", "neck", "head"));
+  set("chest", first("upperChest", "neck", "head"));
+  set("upperChest", first("neck", "head"));
+  set("neck", first("head"));
+  const head = h.get("head");
+  if (head) t.set("head", [head[0], top, head[2]]);
+  for (const [side] of SIDES) {
+    const b = (name: string) => `${side}${name}`;
+    set(b("UpperLeg"), first(b("LowerLeg")));
+    set(b("LowerLeg"), first(b("Foot")));
+    const foot = h.get(b("Foot"));
+    if (foot) set(b("Foot"), first(b("Toes")) ?? [foot[0], Math.max(foot[1] - 0.06 * k, 0), foot[2] + 0.12 * k]);
+    const toes = h.get(b("Toes"));
+    if (toes) t.set(b("Toes"), add(toes, [0, 0, 0.06 * k]));
+    set(b("Shoulder"), first(b("UpperArm")));
+    set(b("UpperArm"), first(b("LowerArm")));
+    set(b("LowerArm"), first(b("LowerArmTwist"), b("Hand")));
+    set(b("LowerArmTwist"), first(b("Hand")));
+    const hand = h.get(b("Hand"));
+    const lower = h.get(b("LowerArm"));
+    if (hand && lower) {
+      // no fingers: along the forearm
+      set(b("Hand"), first(b("MiddleProximal"), b("IndexProximal"), b("RingProximal"), b("LittleProximal")) ?? add(hand, scale(norm(sub(hand, lower)), 0.08 * k)));
+    }
     for (const f of FINGERS) {
-      const segs = f === "Thumb" ? ["Metacarpal", "Proximal", "Distal"] : ["Proximal", "Intermediate", "Distal"];
-      for (let i = 0; i + 1 < segs.length; i++) t.set(`${side}${f}${segs[i]}`, g(`${side}${f}${segs[i + 1]}`));
-      const last = g(`${side}${f}${segs[segs.length - 1]}`);
-      const dir: V3 = f === "Thumb" ? [s * THUMB_DIR[0], 0, THUMB_DIR[2]] : [s, 0, 0];
-      t.set(`${side}${f}${segs[segs.length - 1]}`, add(last, scale(dir, 0.02 * k)));
+      const segs = (f === "Thumb" ? ["Metacarpal", "Proximal", "Distal"] : ["Proximal", "Intermediate", "Distal"]).map((s) => b(f + s)).filter((s) => h.has(s));
+      for (let i = 0; i + 1 < segs.length; i++) t.set(segs[i]!, h.get(segs[i + 1]!)!);
+      const last = segs[segs.length - 1];
+      if (!last) continue;
+      // the last segment continues the finger's direction
+      const prev = segs.length > 1 ? h.get(segs[segs.length - 2]!)! : hand;
+      const p = h.get(last)!;
+      if (prev) t.set(last, add(p, scale(norm(sub(p, prev)), 0.02 * k)));
     }
   }
   return t;
@@ -289,9 +306,97 @@ export function segmentBox(head: V3, tail: V3, half: number, mat: THREE.Material
   return mesh;
 }
 
+/**
+ * A skeleton to build the box man from, instead of the parameters (boxman/README.md §4: from a VRM).
+ * Positions are T-Pose world positions in the spec frame (+Z forward, +X = model's left), meters.
+ */
+export interface BoxmanSkeleton {
+  /** Head (root end) of every bone present, hips and head required. */
+  heads: ReadonlyMap<string, V3>;
+  /** Head top height. */
+  top: number;
+  /** Left eye (+X) relative to the head bone: distance from the center line and height. */
+  eye?: { x: number; y: number };
+  /** lookAt range maps' inputMaxValue (degrees). */
+  lookAtInputMax?: LookAtInputMax;
+  /** lookAt.offsetFromHeadBone. */
+  lookAtOffset?: V3;
+  /** The model's SYNKAI_tpose_muscles limits / disabled. */
+  overrides?: Pick<ModelOverrides, "limits" | "disabled">;
+}
+
+interface Layout {
+  parents: Array<[string, string | null]>;
+  heads: Map<string, V3>;
+  tails: Map<string, V3>;
+  bodyScale: number;
+  headScale: number;
+  params: BoxmanParams;
+  /** Bone length in the base shape (sets the box width). */
+  baseLength(bone: string): number;
+}
+
+function paramLayout(params: BoxmanParams, twist: boolean): Layout {
+  const shape = new BodyShape(params);
+  const baseHeads = boneHeads(twist);
+  const baseTails = boneTails(baseHeads);
+  const heads = shape.heads(baseHeads);
+  return {
+    parents: boneParents(twist),
+    heads,
+    tails: boneTails(heads, shape.bodyScale, params.height),
+    bodyScale: shape.bodyScale,
+    headScale: shape.headScale,
+    params,
+    baseLength: (bone) => len(sub(baseTails.get(bone)!, baseHeads.get(bone)!)),
+  };
+}
+
+function skeletonLayout(sk: BoxmanSkeleton, twist: boolean): Layout {
+  const all = boneParents(twist);
+  const parentOf = new Map(all);
+  // bones the skeleton lacks are left out; a bone hangs on its nearest present ancestor
+  const parents = all
+    .filter(([b]) => sk.heads.has(b))
+    .map(([b, p]): [string, string | null] => {
+      let q = p;
+      while (q && !sk.heads.has(q)) q = parentOf.get(q) ?? null;
+      return [b, q];
+    });
+  const heads = new Map(parents.map(([b]) => [b, sk.heads.get(b)!] as const));
+  const headY = heads.get("head")![1];
+  const bodyScale = headY / BASE_HEAD_Y;
+  const top = sk.top > headY + 0.05 * bodyScale ? sk.top : headY + BASE_HEAD * bodyScale;
+  const headScale = (top - headY) / BASE_HEAD;
+  const tails = boneTails(heads, bodyScale, top);
+  const at = (b: string) => heads.get(b) ?? ([0, 0, 0] as V3);
+  const avg2 = (a: number, b: number) => (a + b) / 2;
+  return {
+    parents,
+    heads,
+    tails,
+    bodyScale,
+    headScale,
+    params: {
+      height: top,
+      heads: top / (top - headY),
+      shoulderWidth: at("leftUpperArm")[0] - at("rightUpperArm")[0],
+      hipWidth: at("leftUpperLeg")[0] - at("rightUpperLeg")[0],
+      armLength: avg2(len(sub(at("leftHand"), at("leftUpperArm"))), len(sub(at("rightHand"), at("rightUpperArm")))),
+      legLength: avg2(at("leftUpperLeg")[1], at("rightUpperLeg")[1]),
+    },
+    baseLength: (bone) => len(sub(tails.get(bone)!, heads.get(bone)!)) / (bone === "head" ? headScale : bodyScale),
+  };
+}
+
 /** The box man: a LoadedModel with the preset expressions and lookAt. */
 export interface BoxmanModel extends LoadedModel {
+  /** The parameters (from a skeleton: measured from it). */
   params: BoxmanParams;
+  /** Built from a skeleton (VRM), not from the parameters. */
+  fromSkeleton: boolean;
+  /** lookAt.offsetFromHeadBone. */
+  lookAtOffset: V3;
   expressionNames: readonly ExpressionPreset[];
   setExpression(name: ExpressionPreset, weight: number): void;
   getExpression(name: ExpressionPreset): number;
@@ -299,9 +404,8 @@ export interface BoxmanModel extends LoadedModel {
   setLookAt(yawDeg: number, pitchDeg: number): void;
 }
 
-export function createBoxman(profile: Profile, params: Partial<BoxmanParams> = {}): BoxmanModel {
-  const full = boxmanParams(params);
-  const shape = new BodyShape(full);
+/** Build the box man from the parameters, or from a skeleton (`from`, e.g. a VRM's; the parameters are then ignored). */
+export function createBoxman(profile: Profile, params: Partial<BoxmanParams> = {}, from?: BoxmanSkeleton): BoxmanModel {
   const scene = new THREE.Group();
   scene.name = "boxman";
   const geoms: THREE.BufferGeometry[] = [];
@@ -328,26 +432,24 @@ export function createBoxman(profile: Profile, params: Partial<BoxmanParams> = {
   const boxes = new Map<string, THREE.Mesh>();
   const outlines = new BoxOutlines(boxes, false);
   const twist = profile.boneMap.has("leftLowerArmTwist");
-  const parents = boneParents(twist);
-  const effective = applyOverrides(profile, { presentBones: new Set(parents.map(([b]) => b)) });
-  const baseHeads = boneHeads(twist);
-  const baseTails = boneTails(baseHeads);
-  const heads = shape.heads(baseHeads);
-  const tails = boneTails(heads, shape.bodyScale, full.height);
+  const layout = from ? skeletonLayout(from, twist) : paramLayout(boxmanParams(params), twist);
+  const { parents, heads, tails, headScale } = layout;
+  const widthScale = (bone: string) => (bone === "head" ? headScale : layout.bodyScale);
+  const effective = applyOverrides(profile, { ...(from?.overrides ?? {}), presentBones: new Set(parents.map(([b]) => b)) });
 
   // Length that sets a bone's box width: the split forearm (lowerarm_twist) keeps the whole forearm's width.
   const widthLength = (bone: string) => {
     const side = bone.startsWith("left") ? "left" : "right";
-    if (twist && /^(left|right)LowerArm(Twist)?$/.test(bone)) return len(sub(baseHeads.get(`${side}Hand`)!, baseHeads.get(`${side}LowerArm`)!));
-    return len(sub(baseTails.get(bone)!, baseHeads.get(bone)!));
+    if (twist && /^(left|right)LowerArm(Twist)?$/.test(bone) && heads.has(`${side}LowerArmTwist`))
+      return layout.baseLength(`${side}LowerArm`) + layout.baseLength(`${side}LowerArmTwist`);
+    return layout.baseLength(bone);
   };
 
   // ball radius at each bone's head
   const balls = new Map<string, number>();
   for (const [bone] of tails) {
-    const length = len(sub(baseTails.get(bone)!, baseHeads.get(bone)!));
     const half = halfWidth(bone, widthLength(bone));
-    balls.set(bone, Math.min(half * BALL_SIZE, length * BALL_MAX, BALL_LIMIT) * shape.width(bone));
+    balls.set(bone, Math.min(half * BALL_SIZE, layout.baseLength(bone) * BALL_MAX, BALL_LIMIT) * widthScale(bone));
   }
   const ballAt = (p: V3) => {
     for (const [bone, r] of balls) if (len(sub(heads.get(bone)!, p)) < 1e-6) return r;
@@ -413,7 +515,7 @@ export function createBoxman(profile: Profile, params: Partial<BoxmanParams> = {
     nodes.set(bone, node);
 
     const side = bone.startsWith("left") ? "left" : bone.startsWith("right") ? "right" : "center";
-    const half = halfWidth(bone, widthLength(bone)) * shape.width(bone);
+    const half = halfWidth(bone, widthLength(bone)) * widthScale(bone);
     // the box starts at the head ball's center and ends a gap before the tail ball
     const span = sub(tail, head);
     const length = len(span);
@@ -434,12 +536,15 @@ export function createBoxman(profile: Profile, params: Partial<BoxmanParams> = {
   }
 
   // face (expressions) and eye bones (lookAt); the lids have the head's color
-  const face = createBoxmanFace(nodes.get("head")!, shape.headScale, {
+  const face = createBoxmanFace(nodes.get("head")!, headScale, {
     skin: COLORS.center,
     eyeWhite: colorHex(COLORS.eyeWhite),
     iris: colorHex(COLORS.iris),
     brow: colorHex(COLORS.brow),
     mouth: colorHex(COLORS.mouth),
+  }, {
+    ...(from?.eye ? { eye: from.eye } : {}),
+    ...(from?.lookAtInputMax ? { inputMax: from.lookAtInputMax } : {}),
   });
   for (const m of face.meshes) tag(m, "head");
   nodes.set("leftEye", face.eyes.leftEye);
@@ -492,7 +597,9 @@ export function createBoxman(profile: Profile, params: Partial<BoxmanParams> = {
     turnedY180: false,
     restHipsPosition: nodes.get("hips")!.position.clone(),
     diagnostics: [],
-    params: full,
+    params: layout.params,
+    fromSkeleton: !!from,
+    lookAtOffset: from?.lookAtOffset ?? face.offsetFromHeadBone,
     expressionNames: EXPRESSION_PRESETS,
     setExpression: (name, weight) => face.setExpression(name, weight),
     getExpression: (name) => face.getExpression(name),

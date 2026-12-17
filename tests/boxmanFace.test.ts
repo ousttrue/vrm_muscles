@@ -114,3 +114,61 @@ describe("box man lookAt (§6)", () => {
     m.setLookAt(0, 0);
   });
 });
+
+describe("box man from a skeleton (§4)", () => {
+  // a skeleton like a VRM's: the default box man's positions, moved and without some optional bones
+  const base = createBoxman(P);
+  base.scene.updateMatrixWorld(true);
+  const missing = /^(upperChest|(left|right)(Toes|Shoulder|(Index|Middle|Ring|Little|Thumb)\w+))$/;
+  const heads = new Map<string, readonly [number, number, number]>();
+  for (const bone of ["hips", ...P.bones.map((b) => b.bone)]) {
+    if (missing.test(bone)) continue;
+    const p = wp(base.getBoneNode(bone)!);
+    heads.set(bone, [p.x * 1.1, p.y * 1.1, p.z + 0.01]);
+  }
+  const headY = heads.get("head")![1];
+  const sk = {
+    heads,
+    top: headY + 0.3,
+    eye: { x: 0.04, y: 0.15 },
+    lookAtInputMax: { horizontalInner: 90, horizontalOuter: 20, verticalDown: 90, verticalUp: 90 },
+  };
+  const m = createBoxman(P, { height: 1.2 }, sk);
+  m.scene.updateMatrixWorld(true);
+
+  it("puts the bones at the skeleton's positions; the parameters are ignored and measured", () => {
+    for (const [bone, p] of heads) expect(wp(m.getBoneNode(bone)!).distanceTo(new THREE.Vector3(...p)), bone).toBeLessThan(1e-9);
+    expect(m.fromSkeleton).toBe(true);
+    expect(m.params.height).toBeCloseTo(headY + 0.3, 12);
+    expect(m.params.heads).toBeCloseTo((headY + 0.3) / 0.3, 12);
+    expect(m.params.shoulderWidth).toBeCloseTo(heads.get("leftUpperArm")![0] - heads.get("rightUpperArm")![0], 12);
+    expect(new THREE.Box3().setFromObject(m.scene).max.y).toBeCloseTo(headY + 0.3, 6);
+  });
+
+  it("leaves out the missing bones: their muscles are disabled, children hang on the nearest ancestor", () => {
+    for (const bone of ["upperChest", "leftToes", "rightShoulder", "leftIndexProximal"]) expect(m.getBoneNode(bone), bone).toBeNull();
+    expect(m.effective.limits.has("upperChest.flexion")).toBe(false);
+    expect(m.effective.limits.has("leftIndexProximal.curl")).toBe(false);
+    expect(m.effective.limits.has("leftHand.flexion")).toBe(true);
+    expect(m.getBoneNode("neck")!.parent).toBe(m.getBoneNode("chest"));
+    expect(m.getBoneNode("leftUpperArm")!.parent).toBe(m.getBoneNode("chest"));
+  });
+
+  it("places the eyes as given, and uses the lookAt input range", () => {
+    const head = m.getBoneNode("head")!;
+    const eye = m.getBoneNode("leftEye")!;
+    expect(eye.parent).toBe(head);
+    expect(eye.position.x).toBeCloseTo(0.04, 9);
+    expect(eye.position.y).toBeCloseTo(0.15, 9);
+    // the left eye turning to +X is outward: input 20° is already the full output
+    const at = () => {
+      m.scene.updateMatrixWorld(true);
+      return wp(eye.children[0]!);
+    };
+    m.setLookAt(20, 0);
+    const a = at();
+    m.setLookAt(90, 0);
+    expect(at().distanceTo(a)).toBeLessThan(1e-9);
+    m.setLookAt(0, 0);
+  });
+});

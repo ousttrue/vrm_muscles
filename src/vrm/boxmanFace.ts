@@ -47,13 +47,17 @@ const LID_X = 0.017;
 const LID_REST = 0.0002; // half height of an open lid (hidden behind the white's top edge)
 const LID_DEPTH = 0.006;
 const LID_Z = 0.099; // front at 0.105: in front of the iris (0.1035)
-const LID_TOP = EYE_Y + WHITE[1];
 const BROW: V3 = [0.018, 0.003, 0.004];
 const BROW_Y = 0.15;
 const MOUTH_Y = 0.05;
 const MOUTH_CENTER: V3 = [0.018, 0.006, 0.005];
 const MOUTH_CORNER: V3 = [0.012, 0.006, 0.005];
-const MOUTH_TOP = MOUTH_Y + MOUTH_CENTER[1];
+/** Where a given eye may sit (base head): inside the head box's front, above the mouth, the brow below the top. */
+const EYE_X_RANGE = [0.025, 0.07] as const;
+const EYE_Y_RANGE = [0.09, 0.18] as const;
+/** The mouth sits this far below the eyes, but not lower than MOUTH_Y_MIN nor higher than the base layout. */
+const EYE_TO_MOUTH = EYE_Y - MOUTH_Y;
+const MOUTH_Y_MIN = 0.035;
 /** How far the iris can move inside the white. */
 const ROOM_H = WHITE[0] - IRIS[0];
 const ROOM_V = WHITE[1] - IRIS[1];
@@ -64,6 +68,20 @@ export const LOOK_OUTPUT_DEG = {
   vertical: (Math.atan(ROOM_V / EYEBALL_RADIUS) * 180) / Math.PI,
 };
 export const LOOK_INPUT_MAX_DEG = 90;
+
+/** lookAt range maps' inputMaxValue (degrees), as in VRMC_vrm lookAt. */
+export interface LookAtInputMax {
+  horizontalInner: number;
+  horizontalOuter: number;
+  verticalDown: number;
+  verticalUp: number;
+}
+const DEFAULT_INPUT_MAX: LookAtInputMax = {
+  horizontalInner: LOOK_INPUT_MAX_DEG,
+  horizontalOuter: LOOK_INPUT_MAX_DEG,
+  verticalDown: LOOK_INPUT_MAX_DEG,
+  verticalUp: LOOK_INPUT_MAX_DEG,
+};
 
 type PartKind = "white" | "lid" | "brow" | "mouth" | "corner";
 interface Part {
@@ -85,11 +103,11 @@ interface Xform {
 }
 
 /** Fraction f of the white covered by the lid: the lid grows down from its top edge. */
-const lid = (f: number): Xform => ({ scale: [1, Math.max(WHITE[1] * f, LID_REST) / LID_REST, 1], scalePivot: [0, LID_TOP, 0] });
+const lid = (p: Part, f: number): Xform => ({ scale: [1, Math.max(WHITE[1] * f, LID_REST) / LID_REST, 1], scalePivot: [0, p.center[1] + p.half[1], 0] });
 /** Mouth size n: the three mouth boxes scale about the mouth's top center (the top edge stays). */
-const mouth = (sx: number, sy: number): Xform => ({ scale: [sx, sy, 1], scalePivot: [0, MOUTH_TOP, 0] });
+const mouth = (p: Part, sx: number, sy: number): Xform => ({ scale: [sx, sy, 1], scalePivot: [0, p.center[1] + p.half[1], 0] });
 /** Mouth corner turned up (deg > 0) or down about its inner end. */
-const corner = (p: Part, deg: number): Xform => ({ rotZDeg: p.side * deg, rotPivot: [p.side * MOUTH_CENTER[0], MOUTH_Y, 0] });
+const corner = (p: Part, deg: number): Xform => ({ rotZDeg: p.side * deg, rotPivot: [p.side * MOUTH_CENTER[0], p.center[1], 0] });
 /** Brow's inner end down (deg > 0) or up. */
 const browTilt = (p: Part, deg: number): Xform => ({ rotZDeg: p.side * deg, rotPivot: p.center });
 
@@ -97,46 +115,46 @@ function partXform(preset: ExpressionPreset, p: Part): Xform | undefined {
   const k = p.kind;
   switch (preset) {
     case "happy":
-      if (k === "lid") return lid(0.5);
+      if (k === "lid") return lid(p, 0.5);
       if (k === "brow") return { move: [0, 0.005, 0] };
       if (k === "corner") return corner(p, 20);
       return undefined;
     case "angry":
-      if (k === "lid") return lid(0.3);
+      if (k === "lid") return lid(p, 0.3);
       if (k === "brow") return { ...browTilt(p, 20), move: [0, -0.004, 0] };
       if (k === "corner") return corner(p, -15);
       return undefined;
     case "sad":
-      if (k === "lid") return lid(0.3);
+      if (k === "lid") return lid(p, 0.3);
       if (k === "brow") return browTilt(p, -20);
       if (k === "corner") return corner(p, -20);
       return undefined;
     case "relaxed":
-      if (k === "lid") return lid(0.5);
+      if (k === "lid") return lid(p, 0.5);
       if (k === "corner") return corner(p, 10);
       return undefined;
     case "surprised":
       if (k === "white") return { scale: [1.3, 1.3, 1], scalePivot: p.center };
       if (k === "lid") return { move: [0, WHITE[1] * 0.3, 0] }; // stays at the grown white's top edge
       if (k === "brow") return { move: [0, 0.01, 0] };
-      if (k === "mouth" || k === "corner") return mouth(1, 3);
+      if (k === "mouth" || k === "corner") return mouth(p, 1, 3);
       return undefined;
     case "aa":
-      return k === "mouth" || k === "corner" ? mouth(1, 4) : undefined;
+      return k === "mouth" || k === "corner" ? mouth(p, 1, 4) : undefined;
     case "ih":
-      return k === "mouth" || k === "corner" ? mouth(1.3, 1.5) : undefined;
+      return k === "mouth" || k === "corner" ? mouth(p, 1.3, 1.5) : undefined;
     case "ou":
-      return k === "mouth" || k === "corner" ? mouth(0.5, 2.5) : undefined;
+      return k === "mouth" || k === "corner" ? mouth(p, 0.5, 2.5) : undefined;
     case "ee":
-      return k === "mouth" || k === "corner" ? mouth(1.2, 2.5) : undefined;
+      return k === "mouth" || k === "corner" ? mouth(p, 1.2, 2.5) : undefined;
     case "oh":
-      return k === "mouth" || k === "corner" ? mouth(0.8, 3.5) : undefined;
+      return k === "mouth" || k === "corner" ? mouth(p, 0.8, 3.5) : undefined;
     case "blink":
-      return k === "lid" ? lid(1) : undefined;
+      return k === "lid" ? lid(p, 1) : undefined;
     case "blinkLeft":
-      return k === "lid" && p.side === 1 ? lid(1) : undefined;
+      return k === "lid" && p.side === 1 ? lid(p, 1) : undefined;
     case "blinkRight":
-      return k === "lid" && p.side === -1 ? lid(1) : undefined;
+      return k === "lid" && p.side === -1 ? lid(p, 1) : undefined;
     default:
       return undefined; // look* (iris only)
   }
@@ -251,33 +269,48 @@ export interface BoxmanFace {
 }
 
 /** Range map (VRM lookAt): input degrees -> eye rotation degrees. */
-function rangeMap(inputDeg: number, outputDeg: number): number {
-  return (Math.min(Math.abs(inputDeg), LOOK_INPUT_MAX_DEG) / LOOK_INPUT_MAX_DEG) * outputDeg;
+function rangeMap(inputDeg: number, inputMaxDeg: number, outputDeg: number): number {
+  const max = Math.max(inputMaxDeg, 1e-6);
+  return (Math.min(Math.abs(inputDeg), max) / max) * outputDeg;
 }
 
 /**
- * Eye rotation (degrees) for a lookAt yaw / pitch. The box man's range maps are the same inward and
- * outward (horizontal) and up and down (vertical), so both eyes turn alike.
+ * Eye rotation (degrees) for a lookAt yaw / pitch. side: +1 = left eye. Turning toward its own side is
+ * outward (rangeMapHorizontalOuter), as three-vrm's bone applier does. The output scales are the box
+ * man's own (the iris stays inside the white); the input maxima may come from a VRM.
  */
-export function eyeAngles(yawDeg: number, pitchDeg: number): { yaw: number; pitch: number } {
+export function eyeAngles(side: 1 | -1, yawDeg: number, pitchDeg: number, inputMax: LookAtInputMax = DEFAULT_INPUT_MAX): { yaw: number; pitch: number } {
+  const outward = side * yawDeg > 0;
   return {
-    yaw: Math.sign(yawDeg) * rangeMap(yawDeg, LOOK_OUTPUT_DEG.horizontal),
-    pitch: Math.sign(pitchDeg) * rangeMap(pitchDeg, LOOK_OUTPUT_DEG.vertical),
+    yaw: Math.sign(yawDeg) * rangeMap(yawDeg, outward ? inputMax.horizontalOuter : inputMax.horizontalInner, LOOK_OUTPUT_DEG.horizontal),
+    pitch: Math.sign(pitchDeg) * rangeMap(pitchDeg, pitchDeg > 0 ? inputMax.verticalUp : inputMax.verticalDown, LOOK_OUTPUT_DEG.vertical),
   };
 }
 
-export function createBoxmanFace(head: THREE.Object3D, headScale: number, colors: FaceColors): BoxmanFace {
+export interface FaceOptions {
+  /** Left eye relative to the head bone (m): distance from the center line and height. Default: the base layout. */
+  eye?: { x: number; y: number };
+  inputMax?: LookAtInputMax;
+}
+
+export function createBoxmanFace(head: THREE.Object3D, headScale: number, colors: FaceColors, opts: FaceOptions = {}): BoxmanFace {
+  // eyes (with lids and brows) at the given place, kept on the face: base-head units
+  const eyeX = opts.eye ? THREE.MathUtils.clamp(opts.eye.x / headScale, EYE_X_RANGE[0], EYE_X_RANGE[1]) : EYE_X;
+  const eyeY = opts.eye ? THREE.MathUtils.clamp(opts.eye.y / headScale, EYE_Y_RANGE[0], EYE_Y_RANGE[1]) : EYE_Y;
+  const mouthY = THREE.MathUtils.clamp(eyeY - EYE_TO_MOUTH, MOUTH_Y_MIN, MOUTH_Y);
+  const inputMax = opts.inputMax ?? DEFAULT_INPUT_MAX;
   const parts: Part[] = [];
   for (const side of [1, -1] as const) {
-    const x = side * EYE_X;
+    const x = side * eyeX;
+    const lidTop = eyeY + WHITE[1];
     parts.push(
-      { kind: "white", side, center: [x, EYE_Y, FACE_Z], half: WHITE, color: colors.eyeWhite },
-      { kind: "lid", side, center: [x, LID_TOP - LID_REST, LID_Z], half: [LID_X, LID_REST, LID_DEPTH], color: colors.skin },
-      { kind: "brow", side, center: [x, BROW_Y, FACE_Z], half: BROW, color: colors.brow },
-      { kind: "corner", side, center: [side * (MOUTH_CENTER[0] + MOUTH_CORNER[0]), MOUTH_Y, FACE_Z], half: MOUTH_CORNER, color: colors.mouth },
+      { kind: "white", side, center: [x, eyeY, FACE_Z], half: WHITE, color: colors.eyeWhite },
+      { kind: "lid", side, center: [x, lidTop - LID_REST, LID_Z], half: [LID_X, LID_REST, LID_DEPTH], color: colors.skin },
+      { kind: "brow", side, center: [x, eyeY + BROW_Y - EYE_Y, FACE_Z], half: BROW, color: colors.brow },
+      { kind: "corner", side, center: [side * (MOUTH_CENTER[0] + MOUTH_CORNER[0]), mouthY, FACE_Z], half: MOUTH_CORNER, color: colors.mouth },
     );
   }
-  parts.push({ kind: "mouth", side: 0, center: [0, MOUTH_Y, FACE_Z], half: MOUTH_CENTER, color: colors.mouth });
+  parts.push({ kind: "mouth", side: 0, center: [0, mouthY, FACE_Z], half: MOUTH_CENTER, color: colors.mouth });
 
   const material = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, vertexColors: true });
   const faceGeom = boxesGeometry(parts, EXPRESSION_PRESETS, (preset, i) => partXform(preset, parts[i]!));
@@ -294,7 +327,7 @@ export function createBoxmanFace(head: THREE.Object3D, headScale: number, colors
   const makeEye = (side: 1 | -1) => {
     const eye = new THREE.Object3D();
     eye.name = side === 1 ? "leftEye" : "rightEye";
-    eye.position.set(side * EYE_X * headScale, EYE_Y * headScale, (IRIS_Z - EYEBALL_RADIUS) * headScale);
+    eye.position.set(side * eyeX * headScale, eyeY * headScale, (IRIS_Z - EYEBALL_RADIUS) * headScale);
     const iris = new THREE.Mesh(irisGeom, material);
     iris.name = `${eye.name}Iris`;
     iris.scale.setScalar(headScale);
@@ -329,7 +362,7 @@ export function createBoxmanFace(head: THREE.Object3D, headScale: number, colors
   return {
     group,
     eyes: { leftEye, rightEye },
-    offsetFromHeadBone: [0, EYE_Y * headScale, FACE_Z * headScale],
+    offsetFromHeadBone: [0, eyeY * headScale, FACE_Z * headScale],
     meshes,
     setExpression: (name, weight) => {
       weights.set(name, THREE.MathUtils.clamp(weight, 0, 1));
@@ -337,11 +370,14 @@ export function createBoxmanFace(head: THREE.Object3D, headScale: number, colors
     },
     getExpression: (name) => weights.get(name) ?? 0,
     setLookAt: (yawDeg, pitchDeg) => {
-      const a = eyeAngles(yawDeg, pitchDeg);
-      // yaw about +Y (outer), then pitch about X (inner); +Z turns up for a negative X rotation
-      const e = new THREE.Euler(THREE.MathUtils.degToRad(-a.pitch), THREE.MathUtils.degToRad(a.yaw), 0, "YXZ");
-      leftEye.quaternion.setFromEuler(e);
-      rightEye.quaternion.setFromEuler(e);
+      for (const [side, eye] of [
+        [1, leftEye],
+        [-1, rightEye],
+      ] as const) {
+        const a = eyeAngles(side, yawDeg, pitchDeg, inputMax);
+        // yaw about +Y (outer), then pitch about X (inner); +Z turns up for a negative X rotation
+        eye.quaternion.setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(-a.pitch), THREE.MathUtils.degToRad(a.yaw), 0, "YXZ"));
+      }
     },
     dispose: () => {
       faceGeom.dispose();
