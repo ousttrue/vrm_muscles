@@ -351,7 +351,7 @@ function showTwistSetup(m: LoadedModel) {
 setModel(
   createBoxman(profile),
   twistBones(profile).length > 0
-    ? "（VRM をドロップすると置き換え。lowerarm_twist ノードの追加、ウェイトの再配分、VRMC_node_constraint の設定を自動で行います）"
+    ? "（VRM をドロップすると置き換え。lowerarm_twist ノードの追加、ウェイトの再配分、VRMC_node_constraint の設定を自動で行います。自前の twist ボーンがあればそれを使います）"
     : "（VRM をドロップすると置き換え）",
 );
 setPose(pose, "load");
