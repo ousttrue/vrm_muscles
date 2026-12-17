@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { defaultProfile, LOWERARM_TWIST_PROFILE_ID, lowerarmTwistProfile } from "./muscles/profile";
+import { twistBones } from "./muscles/twist";
 import {
   defaultContext,
   parseMusclesObject,
@@ -342,5 +343,10 @@ function showTwistSetup(m: LoadedModel) {
 }
 
 // Show the box man until a VRM is dropped.
-setModel(createBoxman(profile), "（VRM をドロップすると置き換え）");
+setModel(
+  createBoxman(profile),
+  twistBones(profile).length > 0
+    ? "（VRM をドロップすると置き換え。lowerarm_twist ノードの追加、ウェイトの再配分、VRMC_node_constraint の設定を自動で行います）"
+    : "（VRM をドロップすると置き換え）",
+);
 setPose(pose, "load");
