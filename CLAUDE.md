@@ -150,6 +150,8 @@ both.UpperArm abduction=-70
 │  └─ SYNKAI_tpose_muscles.md      # 仕様書（エクスポート）
 ├─ lowerarm_twist/
 │  └─ README.md                    # 前腕ねじりボーンの提案（ドキュメントのみ）
+├─ boxman/
+│  └─ README.md                    # box マン（プレースホルダー人形）の仕様
 ├─ docs/
 │  └─ dependency-audit.md          # 依存パッケージの監査記録
 ├─ src/
