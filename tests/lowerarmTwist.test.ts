@@ -244,6 +244,114 @@ describe("lowerarm_twist on a VRM (VRMC_node_constraint fallback)", () => {
   });
 });
 
+/**
+ * Like miniVrm, but with a non-humanoid node "forearm.twist" between LowerArm and Hand (as in models that
+ * carry their own, undriven forearm twist bone): the Hand is its child and most of the forearm skin is on it.
+ */
+function miniVrmWithIntermediate() {
+  const scene = new THREE.Group();
+  const hips = new THREE.Bone();
+  hips.name = "Hips";
+  hips.position.set(0, 1, 0);
+  const lower = new THREE.Bone();
+  lower.name = "LowerArm_L";
+  lower.position.set(0.3, 0.4, 0);
+  lower.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.3);
+  const mid = new THREE.Bone();
+  mid.name = "forearm.twist.L";
+  const hand = new THREE.Bone();
+  hand.name = "Hand_L";
+  hips.add(lower);
+  lower.add(mid);
+  mid.add(hand);
+  scene.add(hips);
+  scene.updateMatrixWorld(true);
+  // the intermediate node a quarter of the way down, with a small rest rotation of its own
+  mid.position.copy(lower.worldToLocal(new THREE.Vector3(0.3625, 1.4, 0)));
+  mid.quaternion.setFromAxisAngle(new THREE.Vector3(0, 0, 1), 0.05);
+  scene.updateMatrixWorld(true);
+  hand.position.copy(mid.worldToLocal(new THREE.Vector3(0.55, 1.4, 0)));
+  scene.updateMatrixWorld(true);
+
+  // skeleton [hips 0, lower 1, hand 2, mid 3]: the elbow vertex on LowerArm, one shared, the rest on the
+  // intermediate node, plus one on the hand
+  const xs = [0.3, 0.3625, 0.425, 0.4875, 0.55];
+  const joints = [[1, 0], [1, 3], [3, 0], [3, 0], [3, 0]];
+  const weights = [[1, 0], [0.5, 0.5], [1, 0], [1, 0], [1, 0]];
+  const pos: number[] = [];
+  const idx: number[] = [];
+  const wts: number[] = [];
+  xs.forEach((x, i) => {
+    pos.push(x, 1.45, 0);
+    idx.push(joints[i]![0]!, joints[i]![1]!, 0, 0);
+    wts.push(weights[i]![0]!, weights[i]![1]!, 0, 0);
+  });
+  pos.push(0.6, 1.45, 0);
+  idx.push(2, 0, 0, 0);
+  wts.push(1, 0, 0, 0);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(idx, 4));
+  g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(wts, 4));
+  const mesh = new THREE.SkinnedMesh(g, new THREE.MeshBasicMaterial());
+  scene.add(mesh);
+  mesh.bind(new THREE.Skeleton([hips, lower, hand, mid]));
+
+  const humanoid = new VRMHumanoid({ hips: { node: hips }, leftLowerArm: { node: lower }, leftHand: { node: hand } } as never);
+  scene.add(humanoid.normalizedHumanBonesRoot);
+  scene.updateMatrixWorld(true);
+  return { vrm: { scene, humanoid } as unknown as VRM, mesh, lower, mid, hand, n: xs.length };
+}
+
+describe("lowerarm_twist on a VRM with its own node between LowerArm and Hand", () => {
+  it("puts the helper under the Hand's parent and ramps that node's weights too", () => {
+    const { vrm, mesh, mid, hand, n } = miniVrmWithIntermediate();
+    const rig = setupLowerArmTwist(vrm, T);
+    const helper = mid.children.find((c) => c.name === "leftLowerArmTwist")!;
+    expect(helper).toBeDefined();
+    expect(helper.getWorldPosition(new THREE.Vector3()).distanceTo(new THREE.Vector3(0.425, 1.4, 0))).toBeLessThan(1e-9);
+    expect(helper.getWorldQuaternion(new THREE.Quaternion()).angleTo(new THREE.Quaternion())).toBeLessThan(1e-7);
+    expect(mesh.skeleton.bones[4]).toBe(helper);
+    expect(rig.summary[0]).toContain("forearm.twist.L");
+
+    // weights: LowerArm + intermediate merged, then the helper's share grows linearly along the forearm
+    const si = mesh.geometry.getAttribute("skinIndex");
+    const sw = mesh.geometry.getAttribute("skinWeight");
+    for (let v = 0; v < n; v++) {
+      const t = v / (n - 1);
+      let helperW = 0, forearmW = 0;
+      for (let c = 0; c < 4; c++) {
+        const i = si.getComponent(v, c), w = sw.getComponent(v, c);
+        if (i === 4) helperW += w;
+        if (i === 1 || i === 3) forearmW += w;
+      }
+      expect(helperW, `vertex ${v}`).toBeCloseTo(t, 4);
+      expect(forearmW, `vertex ${v}`).toBeCloseTo(1 - t, 4);
+    }
+
+    // constraint mode: the hand rolls 60°, the helper copies the roll exactly, the skin twists gradually
+    rig.constraintEnabled = true;
+    const proxy = rig.getBoneNode("leftLowerArmTwist")!;
+    const twistQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), (60 * Math.PI) / 180);
+    const handRest = hand.getWorldQuaternion(new THREE.Quaternion());
+    proxy.quaternion.copy(twistQ);
+    rig.update(() => vrm.humanoid.update());
+    vrm.scene.updateMatrixWorld(true);
+    expect(hand.getWorldQuaternion(new THREE.Quaternion()).angleTo(twistQ.clone().multiply(handRest))).toBeLessThan(1e-6);
+    expect(helper.getWorldQuaternion(new THREE.Quaternion()).angleTo(twistQ)).toBeLessThan(1e-6);
+    mesh.skeleton.update();
+    const angles: number[] = [];
+    for (let v = 0; v <= n; v++) {
+      const p = mesh.getVertexPosition(v, new THREE.Vector3());
+      angles.push((Math.atan2(p.z, p.y - 1.4) * 180) / Math.PI);
+    }
+    expect(angles[0]).toBeCloseTo(0, 6);
+    expect(angles[n - 1]).toBeCloseTo(60, 4);
+    expect(angles[n]).toBeCloseTo(60, 4);
+    for (let v = 1; v < n; v++) expect(angles[v]!).toBeGreaterThan(angles[v - 1]!);
+  });
+});
+
 describe("glTF JSON excerpt of the setup", () => {
   it("lists the added node after the model's nodes, its parent, the skin and the constraint", () => {
     const { vrm, lower, hand } = miniVrm();

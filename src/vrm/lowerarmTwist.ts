@@ -9,10 +9,13 @@ import { twistBones, type TwistBone } from "../muscles/twist";
  * VRM humanoid has no forearm twist bone, so this sets up, at load time, what a model would carry
  * as the VRMC_node_constraint-1.0 fallback:
  *
- * - raw rig: a helper bone "<side>LowerArmTwist" under the raw LowerArm, halfway to the Hand, with its
- *   rest world rotation aligned to the model frame (so its local X is the spec's twist axis);
+ * - raw rig: a helper bone "<side>LowerArmTwist" under the raw Hand's parent (the raw LowerArm, or a
+ *   non-humanoid node between it and the Hand), halfway to the Hand, with its rest world rotation
+ *   aligned to the model frame (so its local X is the spec's twist axis);
  * - skin: on the forearm, part of each vertex's LowerArm weight moves to the helper, growing linearly
- *   from 0 at the elbow to all of it at the wrist;
+ *   from 0 at the elbow to all of it at the wrist. Non-humanoid nodes between LowerArm and Hand
+ *   (e.g. a model's own "forearm.twist" that nothing drives) move rigidly with the LowerArm, so their
+ *   weights count as LowerArm weights: they are merged into it first, then ramped the same way;
  * - constraint: a roll constraint (source: raw Hand, rollAxis X, weight 1) makes the helper copy the
  *   hand's roll, so the skin twists gradually along the forearm instead of only at the wrist.
  *
@@ -43,7 +46,7 @@ export interface LowerArmTwistRig {
 
 /** The parts of the model's glTF JSON the excerpt refers to. */
 export interface GltfJsonLike {
-  nodes?: ReadonlyArray<unknown>;
+  nodes?: ReadonlyArray<{ name?: string }>;
   skins?: ReadonlyArray<{ joints?: readonly number[] }>;
   extensionsUsed?: readonly string[];
 }
@@ -55,6 +58,31 @@ interface Side {
   savedHand: THREE.Quaternion;
   helper: THREE.Bone;
   helperRest: THREE.Quaternion;
+  /** raw LowerArm, then the non-humanoid nodes down to the Hand's parent */
+  chain: THREE.Object3D[];
+}
+
+/** A helper bone and what it is set up from. */
+interface HelperDef {
+  helper: THREE.Bone;
+  rawHand: THREE.Object3D;
+  name: string;
+  /** raw LowerArm, then the non-humanoid nodes down to the Hand's parent */
+  chain: THREE.Object3D[];
+}
+
+interface Ramp {
+  /** skeleton indices of the forearm bones (LowerArm and nodes between it and the Hand) */
+  lower: number[];
+  helper: number;
+  elbow: THREE.Vector3;
+  wrist: THREE.Vector3;
+  name: string;
+}
+
+function isAncestor(a: THREE.Object3D, o: THREE.Object3D): boolean {
+  for (let p = o.parent; p; p = p.parent) if (p === a) return true;
+  return false;
 }
 
 /**
@@ -76,8 +104,13 @@ export function setupLowerArmTwist(
   const summary: string[] = [];
   const constraintJson: LowerArmTwistRig["constraintJson"] = [];
   const excerpt: ExcerptNode[] = [];
+  /** the node's name in the glTF (three.js sanitizes names, e.g. "forearm.twist.L" -> "forearmtwistL") */
+  const gltfName = (o: THREE.Object3D) => {
+    const i = nodeIndex(o);
+    return (i !== undefined ? gltfJson.nodes?.[i]?.name : undefined) ?? o.name;
+  };
   /** raw LowerArm -> helper bone */
-  const helpers = new Map<THREE.Object3D, { helper: THREE.Bone; rawHand: THREE.Object3D; name: string }>();
+  const helpers = new Map<THREE.Object3D, HelperDef>();
 
   vrm.scene.updateMatrixWorld(true);
   for (const def of twistBones(profile)) {
@@ -87,6 +120,13 @@ export function setupLowerArmTwist(
     const rawLower = h.getRawBoneNode(def.parent as VRMHumanBoneName);
     const rawHand = h.getRawBoneNode(def.child as VRMHumanBoneName);
     if (!normLower || !normHand || !rawLower || !rawHand || normHand.parent !== normLower) continue;
+    // raw LowerArm and the non-humanoid nodes between it and the Hand
+    const chain: THREE.Object3D[] = [];
+    for (let o = rawHand.parent; o && o !== rawLower; o = o.parent) chain.push(o);
+    if (!rawHand.parent || !isAncestor(rawLower, rawHand)) continue;
+    chain.push(rawLower);
+    chain.reverse(); // rawLower first
+    const helperParent = rawHand.parent;
 
     // normalized rig: LowerArm -> proxy (halfway) -> Hand
     const proxy = new THREE.Object3D();
@@ -98,18 +138,20 @@ export function setupLowerArmTwist(
     normHand.position.sub(mid);
     proxies.set(def.twist, proxy);
 
-    // raw rig: helper bone under LowerArm, halfway to Hand, rest world rotation = model frame
+    // raw rig: helper bone under the Hand's parent, halfway to Hand, rest world rotation = model frame.
+    // Sharing the Hand's parent frame makes the roll constraint (computed in the destination's rest frame
+    // from the source's local rotation) exact.
     const elbow = rawLower.getWorldPosition(new THREE.Vector3());
     const wrist = rawHand.getWorldPosition(new THREE.Vector3());
     const helperWorld = new THREE.Matrix4().makeTranslation(elbow.clone().add(wrist).multiplyScalar(0.5));
-    const local = rawLower.matrixWorld.clone().invert().multiply(helperWorld);
+    const local = helperParent.matrixWorld.clone().invert().multiply(helperWorld);
     const helper = new THREE.Bone();
     helper.name = def.twist;
     local.decompose(helper.position, helper.quaternion, helper.scale);
-    rawLower.add(helper);
+    helperParent.add(helper);
     helper.updateMatrixWorld(true);
-    helpers.set(rawLower, { helper, rawHand, name: def.twist });
-    sides.push({ def, proxy, normHand, savedHand: new THREE.Quaternion(), helper, helperRest: helper.quaternion.clone() });
+    helpers.set(rawLower, { helper, rawHand, name: def.twist, chain });
+    sides.push({ def, proxy, normHand, savedHand: new THREE.Quaternion(), helper, helperRest: helper.quaternion.clone(), chain });
 
     const c = new VRMRollConstraint(helper, rawHand);
     c.rollAxis = "X";
@@ -118,13 +160,13 @@ export function setupLowerArmTwist(
 
     const src = nodeIndex(rawHand);
     constraintJson.push({
-      node: `${def.twist}（${rawLower.name} の子、${rawHand.name} との中点）`,
+      node: `${def.twist}（${gltfName(helperParent)} の子、${gltfName(rawLower)} と ${gltfName(rawHand)} の中点）`,
       extensions: { VRMC_node_constraint: { specVersion: "1.0", constraint: { roll: { source: src ?? rawHand.name, rollAxis: "X", weight: 1 } } } },
     });
     excerpt.push({
       name: def.twist,
-      parent: { index: nodeIndex(rawLower), name: rawLower.name },
-      source: { index: src, name: rawHand.name },
+      parent: { index: nodeIndex(helperParent), name: gltfName(helperParent) },
+      source: { index: src, name: gltfName(rawHand) },
       translation: helper.position.toArray(),
       rotation: helper.quaternion.toArray() as [number, number, number, number],
     });
@@ -134,7 +176,9 @@ export function setupLowerArmTwist(
   const moved = reweightSkins(vrm.scene, helpers);
   for (const s of sides) {
     const n = moved.get(s.def.twist) ?? 0;
-    summary.push(`${s.def.twist}: 補助ノード + roll constraint（source ${s.def.child}, X, weight 1）、ウェイト移動 ${n} 頂点`);
+    const extra = s.chain.slice(1);
+    const merged = extra.length ? `（中間ノード ${extra.map(gltfName).join(", ")} のウェイトも前腕として扱う）` : "";
+    summary.push(`${s.def.twist}: 補助ノード + roll constraint（source ${s.def.child}, X, weight 1）、ウェイト移動 ${n} 頂点${merged}`);
   }
 
   const delta = new THREE.Quaternion();
@@ -237,7 +281,7 @@ export function gltfExcerpt(nodes: readonly ExcerptNode[], json: GltfJsonLike): 
  */
 export function reweightSkins(
   root: THREE.Object3D,
-  helpers: ReadonlyMap<THREE.Object3D, { helper: THREE.Bone; rawHand: THREE.Object3D; name: string }>,
+  helpers: ReadonlyMap<THREE.Object3D, HelperDef>,
 ): Map<string, number> {
   const counts = new Map<string, number>();
   const meshes: THREE.SkinnedMesh[] = [];
@@ -246,30 +290,35 @@ export function reweightSkins(
   });
 
   /** old skeleton -> new skeleton and, per helper, its bone index and the ramp (bind space) */
-  const rebuilt = new Map<THREE.Skeleton, { skeleton: THREE.Skeleton; ramps: Array<{ lower: number; helper: number; elbow: THREE.Vector3; wrist: THREE.Vector3; name: string }> }>();
+  const rebuilt = new Map<THREE.Skeleton, { skeleton: THREE.Skeleton; ramps: Ramp[] }>();
   for (const mesh of meshes) {
     const old = mesh.skeleton;
     if (rebuilt.has(old)) continue;
     const bones = [...old.bones];
     const inverses = old.boneInverses.map((m) => m.clone());
-    const ramps: Array<{ lower: number; helper: number; elbow: THREE.Vector3; wrist: THREE.Vector3; name: string }> = [];
-    for (const [rawLower, { helper, rawHand, name }] of helpers) {
-      const li = bones.indexOf(rawLower as THREE.Bone);
-      if (li < 0) continue;
-      // helper_bind_world = lower_bind_world * helper_local  =>  inverse = helper_local⁻¹ * lower_inverse
-      const helperLocal = new THREE.Matrix4().compose(helper.position, helper.quaternion, helper.scale);
-      const hInv = helperLocal.clone().invert().multiply(inverses[li]!);
+    const ramps: Ramp[] = [];
+    for (const [rawLower, { helper, rawHand, name, chain }] of helpers) {
+      // forearm bones in this skeleton (LowerArm and the nodes between it and the Hand); the first is the reference
+      const forearm = chain.map((o) => bones.indexOf(o as THREE.Bone)).filter((i) => i >= 0);
+      if (forearm.length === 0) continue;
+      const li = forearm[0]!;
+      // helper_bind_world = ref_bind_world * (ref_rest_world⁻¹ * helper_rest_world)  =>  inverse = rel⁻¹ * ref_inverse
+      const rel = bones[li]!.matrixWorld.clone().invert().multiply(helper.matrixWorld);
+      const hInv = rel.clone().invert().multiply(inverses[li]!);
       const hi = bones.length;
       bones.push(helper);
       inverses.push(hInv);
-      const lowerBind = inverses[li]!.clone().invert();
-      const elbow = new THREE.Vector3().setFromMatrixPosition(lowerBind);
+      const lowerIndex = bones.indexOf(rawLower as THREE.Bone);
+      const elbow =
+        lowerIndex >= 0
+          ? new THREE.Vector3().setFromMatrixPosition(inverses[lowerIndex]!.clone().invert())
+          : helper.worldToLocal(rawLower.getWorldPosition(new THREE.Vector3())).applyMatrix4(hInv.clone().invert());
       const handIndex = bones.indexOf(rawHand as THREE.Bone);
       const wrist =
         handIndex >= 0
           ? new THREE.Vector3().setFromMatrixPosition(inverses[handIndex]!.clone().invert())
           : new THREE.Vector3().setFromMatrixPosition(hInv.clone().invert()).multiplyScalar(2).sub(elbow);
-      ramps.push({ lower: li, helper: hi, elbow, wrist, name });
+      ramps.push({ lower: forearm, helper: hi, elbow, wrist, name });
     }
     rebuilt.set(old, { skeleton: ramps.length ? new THREE.Skeleton(bones, inverses) : old, ramps });
   }
@@ -301,7 +350,16 @@ export function reweightSkins(
         for (let v = 0; v < position.count; v++) {
           const idx = [skinIndex.getX(v), skinIndex.getY(v), skinIndex.getZ(v), skinIndex.getW(v)];
           const w = [skinWeight.getX(v), skinWeight.getY(v), skinWeight.getZ(v), skinWeight.getW(v)];
-          const k = idx.findIndex((b, i) => b === r.lower && w[i]! > 0);
+          // merge the forearm influences (rigid with each other) into the first of them
+          let k = -1;
+          for (let i = 0; i < 4; i++) {
+            if (!r.lower.includes(idx[i]!) || !(w[i]! > 0)) continue;
+            if (k < 0) k = i;
+            else {
+              w[k] = w[k]! + w[i]!;
+              w[i] = 0;
+            }
+          }
           if (k < 0) continue;
           p.fromBufferAttribute(position, v).applyMatrix4(mesh.bindMatrix);
           const t = Math.min(1, Math.max(0, p.sub(r.elbow).dot(d) / dd));
