@@ -54,6 +54,64 @@ JSON:
   "muscles": { "leftUpperArm.abduction": -70 } }
 ```
 
+## 名前と日本語の対応
+
+データ・テキスト表記・gizmo のラベルは英語の名前が正です。UI では横に日本語を添えます（対応表は [`src/ui/ja.ts`](../src/ui/ja.ts)）。
+運動名は **正の値の向き** を表します（例: `abduction` を負にすると内転）。右側は左の鏡像なので同じ語です。
+
+### ボーン
+
+日本語は「骨名（通称）」です。手足の通称は、そのボーンのマッスルが回す関節です（LowerArm → 肘）。
+英語名から部位がわかりにくいボーンには、英語別名（knee など）も添えます。
+
+| VRM ボーン                      | 英語別名      | 日本語                 |
+| ------------------------------- | ------------- | ---------------------- |
+| hips                            | pelvis        | 骨盤（root）           |
+| spine                           | waist         | 腰椎（腰）             |
+| chest                           |               | 胸椎（胸）             |
+| upperChest                      |               | 上部胸椎（胸の上部）   |
+| neck                            |               | 頸椎（首）             |
+| head                            |               | 頭蓋骨（頭）           |
+| {left,right}Shoulder            | collarbone    | 鎖骨（肩の付け根）     |
+| UpperArm                        | shoulder      | 上腕骨（肩）           |
+| LowerArm                        | elbow         | 前腕骨（肘）           |
+| Hand                            | wrist         | 手根骨（手首）         |
+| UpperLeg                        | hip joint     | 大腿骨（脚の付け根）   |
+| LowerLeg                        | knee          | 下腿骨（膝）           |
+| Foot                            | ankle         | 足根骨（足首）         |
+| Toes                            |               | 趾骨（つま先）         |
+| LowerArmTwist（実験ページのみ） | forearm twist | 前腕骨（前腕のひねり） |
+
+指は「指名 骨名（通称）」です（例: `leftIndexIntermediate` = 左人差し指 中節骨（第二関節））。
+
+| 指                                                     | 節           | 英語別名 | 日本語             |
+| ------------------------------------------------------ | ------------ | -------- | ------------------ |
+| Thumb 親指                                             | Metacarpal   |          | 中手骨（付け根）   |
+| Thumb 親指                                             | Proximal     |          | 基節骨（第二関節） |
+| Thumb 親指                                             | Distal       |          | 末節骨（第一関節） |
+| Index 人差し指 / Middle 中指 / Ring 薬指 / Little 小指 | Proximal     | knuckle  | 基節骨（付け根）   |
+| 同上                                                   | Intermediate |          | 中節骨（第二関節） |
+| 同上                                                   | Distal       |          | 末節骨（第一関節） |
+
+### マッスル（運動名）
+
+| ボーン                                 | 運動名                       | 日本語             | 正の向き                                                                    |
+| -------------------------------------- | ---------------------------- | ------------------ | --------------------------------------------------------------------------- |
+| spine / chest / upperChest             | flexion / lateral / rotation | 前屈 / 側屈 / 回旋 | 前屈 / 左へ側屈 / 左を向く                                                  |
+| neck / head                            | flexion / lateral / rotation | 前屈 / 側屈 / 回旋 | うつむく / 左へ傾ける / 左を向く                                            |
+| Shoulder                               | elevation / protraction      | 挙上 / 前方突出    | 肩をすくめる / 肩を前へ出す                                                 |
+| UpperArm                               | abduction / flexion / twist  | 外転 / 屈曲 / 内旋 | 腕を上げる / 腕を前へ振る / 内旋                                            |
+| LowerArm                               | flexion / twist              | 屈曲 / 回内        | 肘を曲げる / 親指が下へ                                                     |
+| Hand                                   | flexion / deviation          | 掌屈 / 橈屈        | 掌側へ曲げる / 親指側へ倒す                                                 |
+| 指 Proximal・ThumbMetacarpal           | spread / curl                | 外転 / 屈曲        | 中指から離れる（Middle は親指側、Thumb は人差し指から離れる）/ 掌側へ曲げる |
+| 指 Intermediate・Distal・ThumbProximal | curl                         | 屈曲               | 掌側へ曲げる                                                                |
+| UpperLeg                               | flexion / abduction / twist  | 屈曲 / 外転 / 内旋 | 脚を前へ上げる / 外へ開く / つま先が内へ                                    |
+| LowerLeg                               | flexion / twist              | 屈曲 / 内旋        | 膝を曲げる / 内旋                                                           |
+| Foot                                   | dorsiflexion / inversion     | 背屈 / 内反        | つま先を上げる / 足裏を内側へ向ける                                         |
+| Toes                                   | flexion                      | 屈曲               | 指を曲げる                                                                  |
+
+正中の lateral / rotation だけは左右がなく、正は「モデルの左へ」です。
+
 ## 実装
 
 - `src/muscles`（合成・左右導出・正規化・逆変換）と `src/pose`（パーサー）は three.js に依存しない純粋な TypeScript です。

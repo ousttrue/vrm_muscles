@@ -1,6 +1,7 @@
 import type { BoneDef, MuscleLimit, Profile } from "../muscles/profile";
 import { clampDeg, degToNormalized, normalizedToDeg } from "../muscles/range";
 import type { MuscleValues } from "../muscles/compose";
+import { boneEn, boneJa, boneLabel, muscleJa } from "./ja";
 
 interface Row {
   name: string;
@@ -14,6 +15,13 @@ type Region = "trunk" | "arm" | "fingers" | "leg";
 
 const REGION_LABEL: Record<Region, string> = { trunk: "体幹", arm: "腕", fingers: "指", leg: "脚" };
 const SIDE_LABEL = { left: "左", right: "右" } as const;
+
+function jaSpan(text: string): HTMLSpanElement {
+  const s = document.createElement("span");
+  s.className = "ja";
+  s.textContent = text;
+  return s;
+}
 
 /** Body region of a bone, by its name. */
 export function boneRegion(bone: string): Region {
@@ -78,9 +86,13 @@ export class MuscleSliders {
     heading.className = "bone-heading";
     // the side is already in the group name
     heading.textContent = b.side === "center" ? b.bone : b.bone.replace(/^(left|right)/, "");
-    heading.title = b.bone;
+    const ben = boneEn(b.bone);
+    if (ben) heading.textContent += ` (${ben})`;
+    const bja = boneJa(b.bone, false, false); // the common name only in the hover popup (title)
+    if (bja) heading.append(" ", jaSpan(bja));
+    heading.title = boneLabel(b.bone);
     if (!present) {
-      heading.textContent += "（モデルにない）";
+      heading.append("（モデルにない）");
       heading.classList.add("absent");
     }
     det.appendChild(heading);
@@ -93,7 +105,11 @@ export class MuscleSliders {
       const label = document.createElement("span");
       label.className = "muscle-name";
       label.textContent = m.movement;
-      label.title = limit ? `${m.name} [${limit.minDeg}, ${limit.maxDeg}]°` : `${m.name}（無効）`;
+      const mja = muscleJa(m.name);
+      if (mja) label.append(" ", jaSpan(mja.term));
+      label.title =
+        (limit ? `${m.name} [${limit.minDeg}, ${limit.maxDeg}]°` : `${m.name}（無効）`) +
+        (mja ? `\n${mja.term}（正: ${mja.positive}）` : "");
       const slider = document.createElement("input");
       slider.type = "range";
       slider.min = "-1";

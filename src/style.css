@@ -35,9 +35,11 @@ button:hover { background: #474b53; }
 .bone-heading { margin-top: 4px; font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: #aaa; border-bottom: 1px solid #383a40; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bone-heading.selected { color: #ff66cc; border-bottom-color: #ff66cc; }
 .bone-heading.absent { color: #666; }
-.muscle-row { display: grid; grid-template-columns: 96px 1fr 58px 10px; grid-template-areas: "name slider deg unit"; gap: 6px; align-items: center; padding: 1px 0 1px 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.muscle-row { display: grid; grid-template-columns: 124px 1fr 58px 10px; grid-template-areas: "name slider deg unit"; gap: 6px; align-items: center; padding: 1px 0 1px 8px; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 /* half-width columns: name + degrees on top, slider below */
 .paired .muscle-row { grid-template-columns: 1fr 52px 10px; grid-template-areas: "name deg unit" "slider slider slider"; row-gap: 0; padding-left: 4px; }
+.ja { font-family: system-ui, sans-serif; font-size: 0.9em; color: #8a8f98; }
+.gizmo-label .ja { color: #b8bcc4; }
 .muscle-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .muscle-range { grid-area: slider; display: flex; align-items: center; gap: 3px; min-width: 0; }
 .muscle-slider { flex: 1; width: 100%; min-width: 0; margin: 0; }

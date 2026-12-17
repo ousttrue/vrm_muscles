@@ -20,6 +20,7 @@ import { MuscleGizmo } from "./gizmo/muscleGizmo";
 import { RootGizmo, type RootState } from "./gizmo/rootGizmo";
 import { MuscleSliders } from "./ui/muscleSliders";
 import { PRESETS } from "./ui/presets";
+import { boneLabel } from "./ui/ja";
 import type { Quat, Vec3 } from "./muscles/math";
 
 // The page picks the profile: index.html = synkai.default/0.1, lowerarm_twist.html = the lowerarm_twist experiment.
@@ -226,7 +227,7 @@ const gizmo = new MuscleGizmo({
   onDragState: (dragging) => (controls.enabled = !dragging),
   onSelect: (bone) => {
     selectedInfo.textContent = bone
-      ? `選択中: ${bone}${bone === "hips" ? "（root: 移動・回転）" : ""}`
+      ? `選択中: ${boneLabel(bone)}${bone === "hips" ? "（root: 移動・回転）" : ""}`
       : "体の部位をクリックしてボーンを選択";
     rootGizmo.setActive(bone === "hips");
     sliders.focusBone(bone);

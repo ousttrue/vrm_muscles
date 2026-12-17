@@ -4,6 +4,7 @@ import { DEG2RAD, quatFromAxisAngleRad, quatMul, quatRotate, RAD2DEG, vecTurnY18
 import type { BoneDef, MuscleDef } from "../muscles/profile";
 import { clampDeg } from "../muscles/range";
 import type { LoadedModel } from "../vrm/model";
+import { boneLabel, muscleJa } from "../ui/ja";
 
 const RING_COLORS = [0xff6b6b, 0x5fd38a, 0x6ba8ff];
 const RING_RADIUS_PX = [90, 74, 58];
@@ -250,6 +251,14 @@ export class MuscleGizmo {
     const label = document.createElement("div");
     label.className = "gizmo-label";
     label.style.borderColor = `#${color.toString(16).padStart(6, "0")}`;
+    label.append(document.createTextNode("")); // name and value, updated every frame
+    const mja = muscleJa(muscle.name);
+    if (mja) {
+      const ja = document.createElement("span");
+      ja.className = "ja";
+      ja.textContent = mja.term;
+      label.append(ja);
+    }
     this.labelLayer.appendChild(label);
     return { muscle, index, group, full, arc, sector, handle, spoke, label, color, axisWorld: new THREE.Vector3(), refWorld: new THREE.Vector3(), radius: 0.1 };
   }
@@ -329,7 +338,7 @@ export class MuscleGizmo {
       // label at the handle
       const hp = ring.handle.getWorldPosition(new THREE.Vector3());
       const s = this.toScreen(hp);
-      ring.label.textContent = `${ring.muscle.name} ${formatDeg(deg)}°`;
+      ring.label.firstChild!.textContent = `${ring.muscle.name} ${formatDeg(deg)}° `;
       ring.label.style.transform = `translate(${s.x + 10}px, ${s.y - 8}px)`;
       ring.label.classList.toggle("active", active);
       // while dragging, show only the dragged ring's label (the others would cover the ring)
@@ -401,7 +410,7 @@ export class MuscleGizmo {
     const l = this.hoverLabel;
     l.hidden = !bone;
     if (!bone || !px) return;
-    l.textContent = bone;
+    l.textContent = boneLabel(bone);
     l.style.transform = `translate(${px.x + 14}px, ${px.y + 10}px)`; // px: pixels in the viewport
   }
 
