@@ -227,7 +227,7 @@ const gizmo = new MuscleGizmo({
   onDragState: (dragging) => (controls.enabled = !dragging),
   onSelect: (bone) => {
     selectedInfo.textContent = bone
-      ? `選択中: ${boneLabel(bone)}${bone === "hips" ? "（root: 移動・回転）" : ""}`
+      ? `選択中: ${boneLabel(bone, profile)}${bone === "hips" ? "（root: 移動・回転）" : ""}`
       : "体の部位をクリックしてボーンを選択";
     rootGizmo.setActive(bone === "hips");
     sliders.focusBone(bone);

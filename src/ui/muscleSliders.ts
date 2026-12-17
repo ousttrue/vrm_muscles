@@ -1,7 +1,7 @@
 import type { BoneDef, MuscleLimit, Profile } from "../muscles/profile";
 import { clampDeg, degToNormalized, normalizedToDeg } from "../muscles/range";
 import type { MuscleValues } from "../muscles/compose";
-import { boneEn, boneJa, boneLabel, muscleJa } from "./ja";
+import { boneJa, boneLabel, muscleJa } from "./ja";
 
 interface Row {
   name: string;
@@ -60,7 +60,7 @@ export class MuscleSliders {
       const sum = document.createElement("summary");
       sum.textContent = label;
       det.appendChild(sum);
-      for (const b of bones) this.addBone(det, b, limits, presentBones(b.bone));
+      for (const b of bones) this.addBone(det, b, profile, limits, presentBones(b.bone));
       return det;
     };
     const by = (region: Region, side?: "left" | "right") =>
@@ -81,16 +81,14 @@ export class MuscleSliders {
     }
   }
 
-  private addBone(det: HTMLDetailsElement, b: BoneDef, limits: ReadonlyMap<string, MuscleLimit>, present: boolean) {
+  private addBone(det: HTMLDetailsElement, b: BoneDef, profile: Profile, limits: ReadonlyMap<string, MuscleLimit>, present: boolean) {
     const heading = document.createElement("div");
     heading.className = "bone-heading";
     // the side is already in the group name
     heading.textContent = b.side === "center" ? b.bone : b.bone.replace(/^(left|right)/, "");
-    const ben = boneEn(b.bone);
-    if (ben) heading.textContent += ` (${ben})`;
-    const bja = boneJa(b.bone, false, false); // the common name only in the hover popup (title)
+    const bja = boneJa(b.bone, { withSide: false, withCommon: false, profile }); // the English alias and common name only in the hover popup (title)
     if (bja) heading.append(" ", jaSpan(bja));
-    heading.title = boneLabel(b.bone);
+    heading.title = boneLabel(b.bone, profile);
     if (!present) {
       heading.append("（モデルにない）");
       heading.classList.add("absent");

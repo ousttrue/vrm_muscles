@@ -410,7 +410,7 @@ export class MuscleGizmo {
     const l = this.hoverLabel;
     l.hidden = !bone;
     if (!bone || !px) return;
-    l.textContent = boneLabel(bone);
+    l.textContent = boneLabel(bone, this.model?.effective.profile);
     l.style.transform = `translate(${px.x + 14}px, ${px.y + 10}px)`; // px: pixels in the viewport
   }
 

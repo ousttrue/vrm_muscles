@@ -64,23 +64,26 @@ JSON:
 日本語は「骨名（通称）」です。手足の通称は、そのボーンのマッスルが回す関節です（LowerArm → 肘）。
 英語名から部位がわかりにくいボーンには、英語別名（knee など）も添えます。
 
-| VRM ボーン                      | 英語別名      | 日本語                 |
-| ------------------------------- | ------------- | ---------------------- |
-| hips                            | pelvis        | 骨盤（root）           |
-| spine                           | waist         | 腰椎（腰）             |
-| chest                           |               | 胸椎（胸）             |
-| upperChest                      |               | 上部胸椎（胸の上部）   |
-| neck                            |               | 頸椎（首）             |
-| head                            |               | 頭蓋骨（頭）           |
-| {left,right}Shoulder            | collarbone    | 鎖骨（肩の付け根）     |
-| UpperArm                        | shoulder      | 上腕骨（肩）           |
-| LowerArm                        | elbow         | 前腕骨（肘）           |
-| Hand                            | wrist         | 手根骨（手首）         |
-| UpperLeg                        | hip joint     | 大腿骨（脚の付け根）   |
-| LowerLeg                        | knee          | 下腿骨（膝）           |
-| Foot                            | ankle         | 足根骨（足首）         |
-| Toes                            |               | 趾骨（つま先）         |
-| LowerArmTwist（実験ページのみ） | forearm twist | 前腕骨（前腕のひねり） |
+| VRM ボーン                      | 英語別名      | 日本語               |
+| ------------------------------- | ------------- | -------------------- |
+| hips                            | pelvis        | 骨盤（root）         |
+| spine                           | waist         | 腰椎（腰）           |
+| chest                           |               | 胸椎（胸）           |
+| upperChest                      |               | 上部胸椎（胸の上部） |
+| neck                            |               | 頸椎（首）           |
+| head                            |               | 頭蓋骨（頭）         |
+| {left,right}Shoulder            | collarbone    | 鎖骨（肩の付け根）   |
+| UpperArm                        | shoulder      | 上腕骨（肩）         |
+| LowerArm                        | elbow         | 前腕骨（肘）         |
+| Hand                            | wrist         | 手根骨（手首）       |
+| UpperLeg                        | hip joint     | 大腿骨（脚の付け根） |
+| LowerLeg                        | knee          | 下腿骨（膝）         |
+| Foot                            | ankle         | 足根骨（足首）       |
+| Toes                            |               | 趾骨（つま先）       |
+| LowerArm（実験ページ）          | elbow         | 尺骨（肘）           |
+| LowerArmTwist（実験ページのみ） | forearm twist | 橈骨（前腕のひねり） |
+
+実験ページ（`lowerarm_twist.html`）では前腕のひねりが LowerArmTwist に移るので、LowerArm を尺骨、LowerArmTwist を橈骨と呼びます。
 
 指は「指名 骨名（通称）」です（例: `leftIndexIntermediate` = 左人差し指 中節骨（第二関節））。
 

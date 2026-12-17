@@ -34,7 +34,7 @@ const BONE_NAMES: Readonly<Record<string, { ja: string; common: string; en?: str
   Shoulder: { ja: "鎖骨", common: "肩の付け根", en: "collarbone" },
   UpperArm: { ja: "上腕骨", common: "肩", en: "shoulder" },
   LowerArm: { ja: "前腕骨", common: "肘", en: "elbow" },
-  LowerArmTwist: { ja: "前腕骨", common: "前腕のひねり", en: "forearm twist" },
+  LowerArmTwist: { ja: "橈骨", common: "前腕のひねり", en: "forearm twist" },
   Hand: { ja: "手根骨", common: "手首", en: "wrist" },
   UpperLeg: { ja: "大腿骨", common: "脚の付け根", en: "hip joint" },
   LowerLeg: { ja: "下腿骨", common: "膝", en: "knee" },
@@ -60,17 +60,34 @@ const SEGMENT_NAMES: Readonly<Record<string, { ja: string; common: string; en?: 
 /** The thumb has no intermediate: its proximal turns at the 第二関節 (MP). */
 const THUMB_PROXIMAL = { ja: "基節骨", common: "第二関節" };
 
+/**
+ * LowerArm in a profile with a LowerArmTwist bone (lowerarm_twist.html): the twist goes to the
+ * radius (橈骨, LowerArmTwist), and LowerArm keeps only the elbow flexion of the ulna (尺骨).
+ */
+const LOWER_ARM_WITH_TWIST = { ja: "尺骨", common: "肘", en: "elbow" };
+
+/** Options for the bone names. */
+export interface BoneNameOptions {
+  /** false drops 左 / 右 (when the side is shown elsewhere). Default true. */
+  withSide?: boolean;
+  /** false drops the common name (where space is short: "前腕骨"). Default true. */
+  withCommon?: boolean;
+  /** The profile in use; some names depend on it (LowerArm with a LowerArmTwist bone). */
+  profile?: { readonly boneMap: ReadonlyMap<string, unknown> };
+}
+
 function splitSide(bone: string): { side?: "left" | "right"; base: string } {
   const m = /^(left|right)(.+)$/.exec(bone);
   return m ? { side: m[1] as "left" | "right", base: m[2]! } : { base: bone };
 }
 
-function baseBoneNames(base: string): { ja: string; short: string; en: string | undefined } | undefined {
+function baseBoneNames(base: string, opt: BoneNameOptions = {}): { ja: string; short: string; en: string | undefined } | undefined {
   const fmt = (n: { ja: string; common: string; en?: string }, prefix = "") => ({
     ja: `${prefix}${n.ja}（${n.common}）`,
     short: `${prefix}${n.ja}`,
     en: n.en,
   });
+  if (base === "LowerArm" && opt.profile?.boneMap.has("leftLowerArmTwist")) return fmt(LOWER_ARM_WITH_TWIST);
   const direct = BONE_NAMES[base];
   if (direct) return fmt(direct);
   const f = /^(Thumb|Index|Middle|Ring|Little)(Metacarpal|Proximal|Intermediate|Distal)$/.exec(base);
@@ -81,15 +98,14 @@ function baseBoneNames(base: string): { ja: string; short: string; en: string | 
 
 /**
  * Japanese name of a VRM humanoid bone as "骨名（通称）", e.g. "leftLowerArm" -> "左前腕骨（肘）".
- * withSide = false drops 左 / 右 (when the side is shown elsewhere); withCommon = false drops the
- * common name (where space is short: "前腕骨"). undefined for unknown bones.
+ * undefined for unknown bones.
  */
-export function boneJa(bone: string, withSide = true, withCommon = true): string | undefined {
+export function boneJa(bone: string, opt: BoneNameOptions = {}): string | undefined {
   const { side, base } = splitSide(bone);
-  const names = baseBoneNames(base);
-  const ja = withCommon ? names?.ja : names?.short;
+  const names = baseBoneNames(base, opt);
+  const ja = opt.withCommon === false ? names?.short : names?.ja;
   if (!ja) return undefined;
-  return side && withSide ? `${SIDE_JA[side]}${ja}` : ja;
+  return side && opt.withSide !== false ? `${SIDE_JA[side]}${ja}` : ja;
 }
 
 /** Plain English word for a bone whose VRM name is not obvious ("leftLowerLeg" -> "knee"), else undefined. */
@@ -160,9 +176,9 @@ const MUSCLE_JA: Readonly<Record<string, Readonly<Record<string, MuscleJa>>>> = 
 };
 
 /** "leftLowerLeg" -> "leftLowerLeg (knee) 左下腿骨（膝）": the VRM name with the plain English and Japanese names. */
-export function boneLabel(bone: string): string {
+export function boneLabel(bone: string, profile?: BoneNameOptions["profile"]): string {
   const en = boneEn(bone);
-  const ja = boneJa(bone);
+  const ja = boneJa(bone, profile ? { profile } : {});
   return [bone + (en ? ` (${en})` : ""), ja].filter(Boolean).join(" ");
 }
 

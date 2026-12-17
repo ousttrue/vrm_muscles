@@ -12,13 +12,21 @@ describe("Japanese names", () => {
 
   it("names bones with and without the side", () => {
     expect(boneJa("leftLowerArm")).toBe("左前腕骨（肘）");
-    expect(boneJa("rightLowerArm", false)).toBe("前腕骨（肘）");
-    expect(boneJa("rightLowerArm", false, false)).toBe("前腕骨");
-    expect(boneJa("leftIndexIntermediate", false, false)).toBe("人差し指 中節骨");
+    expect(boneJa("rightLowerArm", { withSide: false })).toBe("前腕骨（肘）");
+    expect(boneJa("rightLowerArm", { withSide: false, withCommon: false })).toBe("前腕骨");
+    expect(boneJa("leftIndexIntermediate", { withSide: false, withCommon: false })).toBe("人差し指 中節骨");
     expect(boneJa("leftIndexIntermediate")).toBe("左人差し指 中節骨（第二関節）");
     expect(boneJa("leftThumbProximal")).toBe("左親指 基節骨（第二関節）");
     expect(boneJa("head")).toBe("頭蓋骨（頭）");
     expect(boneJa("leftFoo")).toBeUndefined();
+  });
+
+  it("names the forearm bones ulna / radius when the profile has a LowerArmTwist bone", () => {
+    const profile = lowerarmTwistProfile;
+    expect(boneJa("leftLowerArm", { profile })).toBe("左尺骨（肘）");
+    expect(boneJa("rightLowerArmTwist", { profile })).toBe("右橈骨（前腕のひねり）");
+    expect(boneJa("leftLowerArm", { profile: defaultProfile })).toBe("左前腕骨（肘）");
+    expect(boneLabel("leftLowerArm", profile)).toBe("leftLowerArm (elbow) 左尺骨（肘）");
   });
 
   it("adds a plain English word only where the VRM name is not obvious", () => {
