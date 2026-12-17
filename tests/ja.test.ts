@@ -43,6 +43,9 @@ describe("Japanese names", () => {
     expect(muscleJa("leftLowerArm.twist")?.term).toBe("回内");
     expect(muscleJa("leftUpperArm.twist")?.term).toBe("内旋");
     expect(muscleJa("leftThumbDistal.curl")?.term).toBe("屈曲");
+    // midline: the term says the direction of the positive value
+    expect(muscleJa("spine.lateral")?.term).toBe("左側屈");
+    expect(muscleJa("neck.rotation")?.term).toBe("左回旋");
     expect(muscleJa("leftUpperArm.curl")).toBeUndefined();
   });
 });

@@ -5,7 +5,8 @@
  * names are shown next to it. A muscle's Japanese term names the movement of its positive value,
  * and `positive` is the "正の向き" column of the profile table in tpose_muscle/SYNKAI_tpose_muscles.md.
  * Muscles are named for the left side; the right side is the mirror image, so the same words apply
- * (except the midline lateral / rotation, whose positive is "to the model's left").
+ * (except the midline lateral / rotation, whose positive is "to the model's left": their terms say
+ * so, 左側屈 / 左回旋, since 側屈 / 回旋 alone name no direction).
  */
 
 export interface MuscleJa {
@@ -115,13 +116,13 @@ export function boneEn(bone: string): string | undefined {
 
 const TRUNK: Readonly<Record<string, MuscleJa>> = {
   flexion: { term: "前屈", positive: "前屈" },
-  lateral: { term: "側屈", positive: "左へ側屈" },
-  rotation: { term: "回旋", positive: "左を向く" },
+  lateral: { term: "左側屈", positive: "左へ側屈" },
+  rotation: { term: "左回旋", positive: "左を向く" },
 };
 const NECK: Readonly<Record<string, MuscleJa>> = {
   flexion: { term: "前屈", positive: "うつむく" },
-  lateral: { term: "側屈", positive: "左へ傾ける" },
-  rotation: { term: "回旋", positive: "左を向く" },
+  lateral: { term: "左側屈", positive: "左へ傾ける" },
+  rotation: { term: "左回旋", positive: "左を向く" },
 };
 const FOREARM_TWIST: MuscleJa = { term: "回内", positive: "回内（親指が下へ）" };
 const FINGER_CURL: MuscleJa = { term: "屈曲", positive: "掌側へ曲げる" };

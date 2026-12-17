@@ -98,20 +98,20 @@ JSON:
 
 ### マッスル（運動名）
 
-| ボーン                                 | 運動名                       | 日本語             | 正の向き                                                                    |
-| -------------------------------------- | ---------------------------- | ------------------ | --------------------------------------------------------------------------- |
-| spine / chest / upperChest             | flexion / lateral / rotation | 前屈 / 側屈 / 回旋 | 前屈 / 左へ側屈 / 左を向く                                                  |
-| neck / head                            | flexion / lateral / rotation | 前屈 / 側屈 / 回旋 | うつむく / 左へ傾ける / 左を向く                                            |
-| Shoulder                               | elevation / protraction      | 挙上 / 前方突出    | 肩をすくめる / 肩を前へ出す                                                 |
-| UpperArm                               | abduction / flexion / twist  | 外転 / 屈曲 / 内旋 | 腕を上げる / 腕を前へ振る / 内旋                                            |
-| LowerArm                               | flexion / twist              | 屈曲 / 回内        | 肘を曲げる / 親指が下へ                                                     |
-| Hand                                   | flexion / deviation          | 掌屈 / 橈屈        | 掌側へ曲げる / 親指側へ倒す                                                 |
-| 指 Proximal・ThumbMetacarpal           | spread / curl                | 外転 / 屈曲        | 中指から離れる（Middle は親指側、Thumb は人差し指から離れる）/ 掌側へ曲げる |
-| 指 Intermediate・Distal・ThumbProximal | curl                         | 屈曲               | 掌側へ曲げる                                                                |
-| UpperLeg                               | flexion / abduction / twist  | 屈曲 / 外転 / 内旋 | 脚を前へ上げる / 外へ開く / つま先が内へ                                    |
-| LowerLeg                               | flexion / twist              | 屈曲 / 内旋        | 膝を曲げる / 内旋                                                           |
-| Foot                                   | dorsiflexion / inversion     | 背屈 / 内反        | つま先を上げる / 足裏を内側へ向ける                                         |
-| Toes                                   | flexion                      | 屈曲               | 指を曲げる                                                                  |
+| ボーン                                 | 運動名                       | 日本語                 | 正の向き                                                                    |
+| -------------------------------------- | ---------------------------- | ---------------------- | --------------------------------------------------------------------------- |
+| spine / chest / upperChest             | flexion / lateral / rotation | 前屈 / 左側屈 / 左回旋 | 前屈 / 左へ側屈 / 左を向く                                                  |
+| neck / head                            | flexion / lateral / rotation | 前屈 / 左側屈 / 左回旋 | うつむく / 左へ傾ける / 左を向く                                            |
+| Shoulder                               | elevation / protraction      | 挙上 / 前方突出        | 肩をすくめる / 肩を前へ出す                                                 |
+| UpperArm                               | abduction / flexion / twist  | 外転 / 屈曲 / 内旋     | 腕を上げる / 腕を前へ振る / 内旋                                            |
+| LowerArm                               | flexion / twist              | 屈曲 / 回内            | 肘を曲げる / 親指が下へ                                                     |
+| Hand                                   | flexion / deviation          | 掌屈 / 橈屈            | 掌側へ曲げる / 親指側へ倒す                                                 |
+| 指 Proximal・ThumbMetacarpal           | spread / curl                | 外転 / 屈曲            | 中指から離れる（Middle は親指側、Thumb は人差し指から離れる）/ 掌側へ曲げる |
+| 指 Intermediate・Distal・ThumbProximal | curl                         | 屈曲                   | 掌側へ曲げる                                                                |
+| UpperLeg                               | flexion / abduction / twist  | 屈曲 / 外転 / 内旋     | 脚を前へ上げる / 外へ開く / つま先が内へ                                    |
+| LowerLeg                               | flexion / twist              | 屈曲 / 内旋            | 膝を曲げる / 内旋                                                           |
+| Foot                                   | dorsiflexion / inversion     | 背屈 / 内反            | つま先を上げる / 足裏を内側へ向ける                                         |
+| Toes                                   | flexion                      | 屈曲                   | 指を曲げる                                                                  |
 
 正中の lateral / rotation だけは左右がなく、正は「モデルの左へ」です。
 
