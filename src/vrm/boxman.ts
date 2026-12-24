@@ -127,9 +127,9 @@ function boneHeads(twist = false): Map<string, V3> {
 /**
  * End of each bone's box (boxman/README.md §3). Bones missing from `h` are skipped: a box ends at the next
  * bone down the chain that is present. `k`: body scale (fixed lengths of the end bones), `top`: head top
- * height. Defaults: the base shape.
+ * height, `tips`: measured ends of the end bones, instead of the fixed lengths. Defaults: the base shape.
  */
-function boneTails(h: ReadonlyMap<string, V3>, k = 1, top = 1.72): Map<string, V3> {
+function boneTails(h: ReadonlyMap<string, V3>, k = 1, top = 1.72, tips?: ReadonlyMap<string, V3>): Map<string, V3> {
   const first = (...bones: string[]) => {
     for (const b of bones) {
       const p = h.get(b);
@@ -153,9 +153,9 @@ function boneTails(h: ReadonlyMap<string, V3>, k = 1, top = 1.72): Map<string, V
     set(b("UpperLeg"), first(b("LowerLeg")));
     set(b("LowerLeg"), first(b("Foot")));
     const foot = h.get(b("Foot"));
-    if (foot) set(b("Foot"), first(b("Toes")) ?? [foot[0], Math.max(foot[1] - 0.06 * k, 0), foot[2] + 0.12 * k]);
+    if (foot) set(b("Foot"), first(b("Toes")) ?? tips?.get(b("Foot")) ?? [foot[0], Math.max(foot[1] - 0.06 * k, 0), foot[2] + 0.12 * k]);
     const toes = h.get(b("Toes"));
-    if (toes) t.set(b("Toes"), add(toes, [0, 0, 0.06 * k]));
+    if (toes) t.set(b("Toes"), tips?.get(b("Toes")) ?? add(toes, [0, 0, 0.06 * k]));
     set(b("Shoulder"), first(b("UpperArm")));
     set(b("UpperArm"), first(b("LowerArm")));
     set(b("LowerArm"), first(b("LowerArmTwist"), b("Hand")));
@@ -171,6 +171,11 @@ function boneTails(h: ReadonlyMap<string, V3>, k = 1, top = 1.72): Map<string, V
       for (let i = 0; i + 1 < segs.length; i++) t.set(segs[i]!, h.get(segs[i + 1]!)!);
       const last = segs[segs.length - 1];
       if (!last) continue;
+      const tip = tips?.get(last);
+      if (tip) {
+        t.set(last, tip);
+        continue;
+      }
       // the last segment continues the finger's direction
       const prev = segs.length > 1 ? h.get(segs[segs.length - 2]!)! : hand;
       const p = h.get(last)!;
@@ -183,7 +188,7 @@ function boneTails(h: ReadonlyMap<string, V3>, k = 1, top = 1.72): Map<string, V
 // Body shape (boxman/README.md §2): the base shape (1.72 m, 0.22 m head) fitted to the parameters.
 const BASE_HEIGHT = 1.72;
 const BASE_HEAD = 0.22;
-const BASE_HEAD_Y = BASE_HEIGHT - BASE_HEAD;
+export const BASE_HEAD_Y = BASE_HEIGHT - BASE_HEAD;
 const BASE_SHOULDER_WIDTH = 0.32;
 const BASE_HIP_WIDTH = 0.18;
 const BASE_ARM_LENGTH = HAND_X - 0.16;
@@ -315,6 +320,8 @@ export interface BoxmanSkeleton {
   heads: ReadonlyMap<string, V3>;
   /** Head top height. */
   top: number;
+  /** Ends of the finger tips' and toes' bones (Distal, Toes, or Foot without Toes), where known. */
+  tips?: ReadonlyMap<string, V3>;
   /** Left eye (+X) relative to the head bone: distance from the center line and height. */
   eye?: { x: number; y: number };
   /** lookAt range maps' inputMaxValue (degrees). */
@@ -368,7 +375,7 @@ function skeletonLayout(sk: BoxmanSkeleton, twist: boolean): Layout {
   const bodyScale = headY / BASE_HEAD_Y;
   const top = sk.top > headY + 0.05 * bodyScale ? sk.top : headY + BASE_HEAD * bodyScale;
   const headScale = (top - headY) / BASE_HEAD;
-  const tails = boneTails(heads, bodyScale, top);
+  const tails = boneTails(heads, bodyScale, top, sk.tips);
   const at = (b: string) => heads.get(b) ?? ([0, 0, 0] as V3);
   const avg2 = (a: number, b: number) => (a + b) / 2;
   return {
