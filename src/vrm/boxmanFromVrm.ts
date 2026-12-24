@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import type { Profile } from "../muscles/profile";
-import type { BoxmanSkeleton } from "./boxman";
+import type { VRMHumanBoneName } from "@pixiv/three-vrm";
+import { BASE_HEAD_Y, type BoxmanSkeleton } from "./boxman";
 import type { LookAtInputMax } from "./boxmanFace";
 import { applyPose, type LoadedModel } from "./model";
+import { measureTips } from "./tips";
 
 type V3 = readonly [number, number, number];
 
@@ -40,12 +42,17 @@ export function boxmanSkeletonFromVrm(model: LoadedModel, profile: Profile): Box
   const head = heads.get("head");
   if (!head || !heads.has("hips")) throw new Error("the VRM has no head or hips bone");
 
-  // head top: the top of the meshes (bind pose = rest right after loading)
-  const box = new THREE.Box3();
-  vrm.scene.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) box.expandByObject(o);
-  });
-  const top = box.isEmpty() ? 0 : box.max.y;
+  // the ends of the head, fingers and toes, on the meshes (bind pose = rest right after loading)
+  const tips = measureTips(vrm.scene, (b) => vrm.humanoid.getRawBoneNode(b as VRMHumanBoneName), head[1] / BASE_HEAD_Y);
+  let top = tips.get("head")?.[1];
+  if (top === undefined) {
+    // no vertices of the head's own: the top of all the meshes
+    const box = new THREE.Box3();
+    vrm.scene.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) box.expandByObject(o);
+    });
+    top = box.isEmpty() ? 0 : box.max.y;
+  }
 
   // eyes: left eye relative to the head bone, averaged with the mirrored right eye
   const eyes = (["leftEye", "rightEye"] as const).map(pos).filter((p): p is V3 => !!p);
@@ -57,7 +64,7 @@ export function boxmanSkeletonFromVrm(model: LoadedModel, profile: Profile): Box
         }
       : undefined;
 
-  const sk: BoxmanSkeleton = { heads, top };
+  const sk: BoxmanSkeleton = { heads, top, tips };
   if (eye) sk.eye = eye;
   const lookAt = vrm.lookAt;
   if (lookAt) {
