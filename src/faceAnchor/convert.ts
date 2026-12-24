@@ -1,5 +1,5 @@
 import type { ExpressionPreset } from "../vrm/boxmanFace";
-import { ARKIT_BLENDSHAPES, anchorWeight, type ArkitBlendshape, type FaceAnchorWeights } from "./arkit";
+import { ARKIT_BLENDSHAPES, anchorWeight, clipName, type ArkitBlendshape, type FaceAnchorWeights } from "./arkit";
 
 /**
  * A face anchor's weights to what a VRM 1.0 has: preset expressions and lookAt (faceanchor/README.md §3),
@@ -53,20 +53,37 @@ export function anchorLookAt(w: FaceAnchorWeights): { yaw: number; pitch: number
   return { yaw: left * LOOK_YAW_DEG, pitch: (both("eyeLookUp") - both("eyeLookDown")) * LOOK_PITCH_DEG };
 }
 
+/**
+ * ARKit's name -> the model's own expression name: with a capital (BrowDownLeft, clipName), as is the
+ * custom, or else in any other case (browDownLeft).
+ */
+export function arkitExpressionNames(names: Iterable<string>): Map<ArkitBlendshape, string> {
+  const have = new Set(names);
+  const byLower = new Map([...have].map((n) => [n.toLowerCase(), n]));
+  const out = new Map<ArkitBlendshape, string>();
+  for (const n of ARKIT_BLENDSHAPES) {
+    const own = have.has(clipName(n)) ? clipName(n) : byLower.get(n.toLowerCase());
+    if (own !== undefined) out.set(n, own);
+  }
+  return out;
+}
+
 /** The model's expressions (all their names) are made for a face anchor's weights ("perfect sync"). */
 export function hasArkitExpressions(names: Iterable<string>): boolean {
-  const have = new Set(names);
-  return ARKIT_BLENDSHAPES.filter((n) => have.has(n)).length >= ARKIT_ENOUGH;
+  return arkitExpressionNames(names).size >= ARKIT_ENOUGH;
 }
 
 /**
- * Expression weights for a VRM with the given expression names: ARKit's own where the model is made for
- * them, else the presets; never both (the face would move twice). eyeLook* is left to lookAt either way.
+ * Expression weights, by the model's own names, for a VRM with the given expression names: ARKit's where the
+ * model is made for them, else the presets; never both (the face would move twice). eyeLook* is left to
+ * lookAt either way.
  */
 export function anchorToVrm(w: FaceAnchorWeights, names: Iterable<string>): Record<string, number> {
   const have = new Set(names);
-  const all: Record<string, number> = hasArkitExpressions(have)
-    ? Object.fromEntries(ARKIT_BLENDSHAPES.filter((n) => !n.startsWith("eyeLook")).map((n) => [n, anchorWeight(w, n)]))
-    : anchorToExpressions(w);
-  return Object.fromEntries(Object.entries(all).filter(([n, v]) => have.has(n) && v >= MIN_WEIGHT));
+  const arkit = arkitExpressionNames(have);
+  const all: Array<[string, number]> =
+    arkit.size >= ARKIT_ENOUGH
+      ? [...arkit].filter(([n]) => !n.startsWith("eyeLook")).map(([n, own]) => [own, anchorWeight(w, n)])
+      : Object.entries(anchorToExpressions(w)).filter(([n]) => have.has(n));
+  return Object.fromEntries(all.filter(([, v]) => v >= MIN_WEIGHT));
 }

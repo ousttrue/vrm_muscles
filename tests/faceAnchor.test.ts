@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { defaultProfile as P } from "../src/muscles";
 import { createBoxman } from "../src/vrm/boxman";
 import { ANCHOR_SHAPES, EXPRESSION_PRESETS, LOOK_OUTPUT_DEG, anchorEyeAngles } from "../src/vrm/boxmanFace";
-import { ARKIT_BLENDSHAPES, mirrorFaceAnchor } from "../src/faceAnchor/arkit";
+import { ARKIT_BLENDSHAPES, clipName, mirrorFaceAnchor } from "../src/faceAnchor/arkit";
 import { anchorLookAt, anchorToExpressions, anchorToVrm, hasArkitExpressions } from "../src/faceAnchor/convert";
 
 const both = (name: string, v: number) => ({ [`${name}Left`]: v, [`${name}Right`]: v });
@@ -65,6 +65,17 @@ describe("face anchor to VRM expressions (faceanchor §3)", () => {
     expect(anchorToVrm(w, presets)).toEqual({ aa: 0.8, blinkLeft: 1 });
     expect(anchorToVrm(w, ["blinkLeft"])).toEqual({ blinkLeft: 1 });
     expect(anchorToVrm(w, [...presets, ...ARKIT_BLENDSHAPES])).toEqual({ jawOpen: 0.8, eyeBlinkLeft: 1, cheekPuff: 0.5 });
+  });
+
+  it("the expressions' names begin with a capital; the weights come by the model's own names", () => {
+    const w = { jawOpen: 0.8, eyeBlinkLeft: 1, eyeLookOutLeft: 1, cheekPuff: 0.5 };
+    const clips = ARKIT_BLENDSHAPES.map(clipName);
+    expect(clips[0]).toBe("BrowDownLeft");
+    const names = [...EXPRESSION_PRESETS, ...clips];
+    expect(hasArkitExpressions(names)).toBe(true);
+    expect(anchorToVrm(w, names)).toEqual({ JawOpen: 0.8, EyeBlinkLeft: 1, CheekPuff: 0.5 });
+    // both spellings: the capital one, once
+    expect(anchorToVrm(w, [...clips, "jawOpen"])).toEqual({ JawOpen: 0.8, EyeBlinkLeft: 1, CheekPuff: 0.5 });
   });
 });
 
