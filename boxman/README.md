@@ -184,6 +184,7 @@ VRM 1.0 のプリセットのうち、neutral を除く 17 個を持ちます（
 | `blinkLeft` / `blinkRight` | 片目のまぶたを閉じる |
 | `lookUp` / `lookDown` / `lookLeft` / `lookRight` | 瞳を白目の中で端まで平行移動する（lookAt の type が expression のとき用） |
 
+- ARKit の face anchor（52 個の blendshape）の名前の morph target も持ちます。使う間は expression と lookAt の代わりになります（[faceanchor](../faceanchor/README.md) §2）。
 - 数値は初期値で、見た目に合わせて調整してかまいません。長さは基準形の頭での値で、頭の倍率を掛けます。
 - 口の「縦 n 倍」は、中央と端の箱の高さを n 倍にします。
 - 瞳は目のボーンの子なので、瞳を動かすプリセット（`surprised`、`look*`）は瞳のメッシュにも morph target を持たせます。1 つのプリセットが複数のメッシュに効くのは VRM の expression と同じです。
@@ -283,6 +284,7 @@ ih と relaxed は 0 です。lookAt は、yaw =（eyeLookOutLeft − eyeLookInL
 | VRM から作る（§4） | 実装済み（頭頂・指先・つま先はメッシュから。デモのビューに VRM をドロップ。VRM を並べて、同じポーズ・expression・lookAt で動かせる） |
 | 顔・expression（§5） | 実装済み |
 | lookAt・目のボーン（§6） | 実装済み（デモでは yaw / pitch を直接入れる） |
+| face anchor で顔を動かす（[faceanchor](../faceanchor/README.md)） | 実験（faceanchor のデモ） |
 | 画像から作る（§7） | 実験（デモのビューに画像をドロップ） |
 | webcam（§7.4） | 実験（デモの左側で開始。実機の GPU での速さは未確認） |
 | VRM ファイルとしての書き出し | 未実装（未決事項） |

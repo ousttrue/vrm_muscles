@@ -1,8 +1,10 @@
 import * as THREE from "three";
+import { anchorWeight, type ArkitBlendshape, type FaceAnchorWeights } from "../faceAnchor/arkit";
 
 /**
  * Box man face (boxman/README.md §5, §6): small boxes on the front of the head box, VRM 1.0 preset
- * expressions as morph targets, and eye bones for a bone-type lookAt.
+ * expressions as morph targets, and eye bones for a bone-type lookAt. Also the blendshapes of ARKit's face
+ * anchor as morph targets of their own (faceanchor/README.md §2).
  * Lengths are in the base head (0.22 m tall, head bone at the origin); the caller scales by headScale.
  */
 
@@ -33,6 +35,34 @@ export type ExpressionPreset = (typeof EXPRESSION_PRESETS)[number];
 const EMOTIONS: readonly ExpressionPreset[] = ["happy", "angry", "sad", "relaxed", "surprised"];
 const BLINKS: readonly ExpressionPreset[] = ["blink", "blinkLeft", "blinkRight"];
 const MOUTHS: readonly ExpressionPreset[] = ["aa", "ih", "ou", "ee", "oh"];
+
+/** ARKit blendshapes the box man's face shows as morph targets (eyeLook* turn the eyes, mouthClose closes jawOpen). */
+export const ANCHOR_SHAPES = [
+  "eyeBlinkLeft",
+  "eyeBlinkRight",
+  "eyeWideLeft",
+  "eyeWideRight",
+  "browDownLeft",
+  "browDownRight",
+  "browInnerUp",
+  "browOuterUpLeft",
+  "browOuterUpRight",
+  "jawOpen",
+  "jawLeft",
+  "jawRight",
+  "mouthLeft",
+  "mouthRight",
+  "mouthFunnel",
+  "mouthPucker",
+  "mouthStretchLeft",
+  "mouthStretchRight",
+  "mouthSmileLeft",
+  "mouthSmileRight",
+  "mouthFrownLeft",
+  "mouthFrownRight",
+] as const satisfies readonly ArkitBlendshape[];
+export type AnchorShape = (typeof ANCHOR_SHAPES)[number];
+const isAnchorShape = (name: string): name is AnchorShape => (ANCHOR_SHAPES as readonly string[]).includes(name);
 
 // --- layout (base head) ---
 const EYE_X = 0.035;
@@ -160,6 +190,56 @@ function partXform(preset: ExpressionPreset, p: Part): Xform | undefined {
   }
 }
 
+/** A brow with its inner and outer ends moved up by these (m). */
+const browEnds = (p: Part, inner: number, outer: number): Xform => ({
+  ...browTilt(p, THREE.MathUtils.radToDeg(Math.atan2(outer - inner, 2 * BROW[0]))),
+  move: [0, (inner + outer) / 2, 0],
+});
+
+/** A part's change at weight 1 of an ARKit blendshape (faceanchor/README.md §2). */
+function anchorXform(shape: AnchorShape, p: Part): Xform | undefined {
+  const side = shape.endsWith("Left") ? 1 : shape.endsWith("Right") ? -1 : 0;
+  const k = p.kind;
+  const lips = k === "mouth" || k === "corner";
+  switch (shape) {
+    case "eyeBlinkLeft":
+    case "eyeBlinkRight":
+      return k === "lid" && p.side === side ? lid(p, 1) : undefined;
+    case "eyeWideLeft":
+    case "eyeWideRight":
+      return (k === "white" || k === "lid") && p.side === side ? partXform("surprised", p) : undefined;
+    case "browDownLeft":
+    case "browDownRight":
+      return k === "brow" && p.side === side ? browEnds(p, -0.01, 0.002) : undefined;
+    case "browInnerUp":
+      return k === "brow" ? browEnds(p, 0.012, 0) : undefined;
+    case "browOuterUpLeft":
+    case "browOuterUpRight":
+      return k === "brow" && p.side === side ? browEnds(p, 0, 0.012) : undefined;
+    case "jawOpen":
+      return lips ? mouth(p, 1, 4) : undefined;
+    case "jawLeft":
+    case "jawRight":
+      return lips ? { move: [side * 0.008, 0, 0] } : undefined;
+    case "mouthLeft":
+    case "mouthRight":
+      return lips ? { move: [side * 0.012, 0, 0] } : undefined;
+    case "mouthFunnel":
+      return lips ? mouth(p, 0.7, 2.5) : undefined;
+    case "mouthPucker":
+      return lips ? mouth(p, 0.4, 1.5) : undefined;
+    case "mouthStretchLeft":
+    case "mouthStretchRight":
+      return lips ? mouth(p, 1.2, 1) : undefined;
+    case "mouthSmileLeft":
+    case "mouthSmileRight":
+      return k === "corner" && p.side === side ? corner(p, 20) : undefined;
+    case "mouthFrownLeft":
+    case "mouthFrownRight":
+      return k === "corner" && p.side === side ? corner(p, -20) : undefined;
+  }
+}
+
 /** Iris change at weight 1 (eye-bone local, iris center at the origin). */
 function irisXform(preset: ExpressionPreset): Xform | undefined {
   switch (preset) {
@@ -193,13 +273,13 @@ function applyXform(x: Xform, v: THREE.Vector3): THREE.Vector3 {
 }
 
 /**
- * One geometry from boxes (vertex colors), with a relative morph target per preset.
- * `xform(preset, partIndex)` gives each box's change at weight 1 (in the geometry's space).
+ * One geometry from boxes (vertex colors), with a relative morph target per name.
+ * `xform(name, partIndex)` gives each box's change at weight 1 (in the geometry's space).
  */
-function boxesGeometry(
+function boxesGeometry<T extends string>(
   boxes: ReadonlyArray<{ center: V3; half: V3; color: string }>,
-  presets: readonly ExpressionPreset[],
-  xform: (preset: ExpressionPreset, i: number) => Xform | undefined,
+  names: readonly T[],
+  xform: (name: T, i: number) => Xform | undefined,
 ): THREE.BufferGeometry {
   const pos: number[] = [];
   const nrm: number[] = [];
@@ -229,19 +309,24 @@ function boxesGeometry(
   geom.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
   geom.setIndex(idx);
   geom.morphTargetsRelative = true;
-  geom.morphAttributes.position = presets.map((preset) => {
+  // three.js would add up the bounds of all the targets: a box far larger than the face with many of them
+  const bounds = new THREE.Box3().setFromArray(pos);
+  geom.morphAttributes.position = names.map((name) => {
     const d = new Float32Array(pos.length);
     const v = new THREE.Vector3();
     for (let i = 0; i < owner.length; i++) {
-      const x = xform(preset, owner[i]!);
+      const x = xform(name, owner[i]!);
       if (!x) continue;
       v.fromArray(pos, i * 3);
-      applyXform(x, v).sub(v).toArray(d, i * 3);
+      const to = applyXform(x, v);
+      bounds.expandByPoint(to);
+      to.sub(v).toArray(d, i * 3);
     }
     const attr = new THREE.Float32BufferAttribute(d, 3);
-    attr.name = preset;
+    attr.name = name;
     return attr;
   });
+  geom.boundingBox = bounds;
   return geom;
 }
 
@@ -265,6 +350,11 @@ export interface BoxmanFace {
   getExpression(name: ExpressionPreset): number;
   /** yaw > 0 = toward the model's left (+X), pitch > 0 = up; degrees. */
   setLookAt(yawDeg: number, pitchDeg: number): void;
+  /**
+   * Move the face and the eyes by ARKit's blendshapes instead of the expressions and lookAt
+   * (faceanchor/README.md §2). undefined: back to those, as they were set last.
+   */
+  setFaceAnchor(weights: FaceAnchorWeights | undefined): void;
   dispose(): void;
 }
 
@@ -284,6 +374,15 @@ export function eyeAngles(side: 1 | -1, yawDeg: number, pitchDeg: number, inputM
   return {
     yaw: Math.sign(yawDeg) * rangeMap(yawDeg, outward ? inputMax.horizontalOuter : inputMax.horizontalInner, LOOK_OUTPUT_DEG.horizontal),
     pitch: Math.sign(pitchDeg) * rangeMap(pitchDeg, pitchDeg > 0 ? inputMax.verticalUp : inputMax.verticalDown, LOOK_OUTPUT_DEG.vertical),
+  };
+}
+
+/** Eye rotation (degrees) for the eyeLook* weights, each eye by its own: weight 1 = the iris at the white's edge. */
+export function anchorEyeAngles(side: 1 | -1, w: FaceAnchorWeights): { yaw: number; pitch: number } {
+  const g = (dir: "In" | "Out" | "Up" | "Down") => anchorWeight(w, `eyeLook${dir}${side === 1 ? "Left" : "Right"}`);
+  return {
+    yaw: side * (g("Out") - g("In")) * LOOK_OUTPUT_DEG.horizontal,
+    pitch: (g("Up") - g("Down")) * LOOK_OUTPUT_DEG.vertical,
   };
 }
 
@@ -313,7 +412,9 @@ export function createBoxmanFace(head: THREE.Object3D, headScale: number, colors
   parts.push({ kind: "mouth", side: 0, center: [0, mouthY, FACE_Z], half: MOUTH_CENTER, color: colors.mouth });
 
   const material = new THREE.MeshStandardMaterial({ roughness: 0.8, metalness: 0, vertexColors: true });
-  const faceGeom = boxesGeometry(parts, EXPRESSION_PRESETS, (preset, i) => partXform(preset, parts[i]!));
+  const faceGeom = boxesGeometry(parts, [...EXPRESSION_PRESETS, ...ANCHOR_SHAPES], (name, i) =>
+    isAnchorShape(name) ? anchorXform(name, parts[i]!) : partXform(name, parts[i]!),
+  );
   const faceMesh = new THREE.Mesh(faceGeom, material);
   faceMesh.name = "Face";
   const group = new THREE.Group();
@@ -341,6 +442,18 @@ export function createBoxmanFace(head: THREE.Object3D, headScale: number, colors
   const rightEye = makeEye(-1);
 
   const weights = new Map<ExpressionPreset, number>(EXPRESSION_PRESETS.map((p) => [p, 0]));
+  let anchor: FaceAnchorWeights | undefined;
+  const look = { yaw: 0, pitch: 0 };
+  /** Influence of an ARKit morph target. */
+  const anchorInfluence = (name: AnchorShape): number => {
+    if (!anchor) return 0;
+    const w = anchorWeight(anchor, name);
+    if (name === "jawOpen") return Math.max(0, w - anchorWeight(anchor, "mouthClose"));
+    // a closed eye's lid covers the white at its own size
+    if (name === "eyeWideLeft") return w * (1 - anchorWeight(anchor, "eyeBlinkLeft"));
+    if (name === "eyeWideRight") return w * (1 - anchorWeight(anchor, "eyeBlinkRight"));
+    return w;
+  };
   const refresh = () => {
     // VRM overrides: the emotions blend out blink and mouth (overrideBlink / overrideMouth = "blend")
     let blinkK = 1;
@@ -354,8 +467,20 @@ export function createBoxmanFace(head: THREE.Object3D, headScale: number, colors
         let w = weights.get(p)!;
         if (BLINKS.includes(p)) w *= blinkK;
         if (MOUTHS.includes(p)) w *= mouthK;
-        mesh.morphTargetInfluences![i] = w;
+        mesh.morphTargetInfluences![i] = anchor ? 0 : w;
       });
+    }
+    ANCHOR_SHAPES.forEach((name, i) => (faceMesh.morphTargetInfluences![EXPRESSION_PRESETS.length + i] = anchorInfluence(name)));
+    turnEyes();
+  };
+  const turnEyes = () => {
+    for (const [side, eye] of [
+      [1, leftEye],
+      [-1, rightEye],
+    ] as const) {
+      const a = anchor ? anchorEyeAngles(side, anchor) : eyeAngles(side, look.yaw, look.pitch, inputMax);
+      // yaw about +Y (outer), then pitch about X (inner); +Z turns up for a negative X rotation
+      eye.quaternion.setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(-a.pitch), THREE.MathUtils.degToRad(a.yaw), 0, "YXZ"));
     }
   };
 
@@ -370,14 +495,13 @@ export function createBoxmanFace(head: THREE.Object3D, headScale: number, colors
     },
     getExpression: (name) => weights.get(name) ?? 0,
     setLookAt: (yawDeg, pitchDeg) => {
-      for (const [side, eye] of [
-        [1, leftEye],
-        [-1, rightEye],
-      ] as const) {
-        const a = eyeAngles(side, yawDeg, pitchDeg, inputMax);
-        // yaw about +Y (outer), then pitch about X (inner); +Z turns up for a negative X rotation
-        eye.quaternion.setFromEuler(new THREE.Euler(THREE.MathUtils.degToRad(-a.pitch), THREE.MathUtils.degToRad(a.yaw), 0, "YXZ"));
-      }
+      look.yaw = yawDeg;
+      look.pitch = pitchDeg;
+      turnEyes();
+    },
+    setFaceAnchor: (w) => {
+      anchor = w && { ...w };
+      refresh();
     },
     dispose: () => {
       faceGeom.dispose();
