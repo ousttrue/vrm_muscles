@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- MediaPipe sends usage metrics to Google; only this site (and blob:/data: for dropped files) may be fetched (docs/dependency-audit.md, audit 3) -->
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:" />
+    <title>faceanchor demo</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <aside id="shape-panel" class="side-panel">
+      <h1>faceanchor（実験）</h1>
+      <div class="page-switch"><a href="./boxman.html">box man</a> / faceanchor（<a href="https://github.com/ousttrue/vrm_muscles/tree/master/faceanchor" target="_blank" rel="noopener noreferrer">仕様</a>）</div>
+      <section>
+        <h2>webcam</h2>
+        <div class="buttons">
+          <button type="button" id="cam-start">開始</button>
+          <button type="button" id="cam-stop" disabled>停止</button>
+        </div>
+        <label class="twist-switch"><input type="checkbox" id="cam-mirror" checked /> 鏡のように動かす（左右を入れ替える）</label>
+        <video id="cam-video" playsinline muted hidden></video>
+        <div id="cam-info" class="note">カメラの顔から blendshape を推定します（MediaPipe）。映像はブラウザの外に出ません。</div>
+      </section>
+      <section>
+        <h2>変換した expression</h2>
+        <div id="converted" class="value-sliders"></div>
+        <div id="converted-look" class="note"></div>
+      </section>
+      <section>
+        <h2>VRM</h2>
+        <div id="vrm-info" class="note">VRM をビューにドロップすると、並べて表示します</div>
+      </section>
+    </aside>
+    <div id="viewport">
+      <div class="figure-label" id="label-anchor">blendshape のまま（§2）</div>
+      <div class="figure-label" id="label-expression">expression・lookAt に変換（§3）</div>
+      <div class="figure-label" id="label-vrm" hidden></div>
+      <div id="drop-hint">VRM をここにドロップ</div>
+    </div>
+    <aside id="panel" class="side-panel">
+      <section>
+        <h2>face anchor の blendshape（0〜1）</h2>
+        <div id="samples" class="buttons"></div>
+        <div id="anchor-sliders" class="value-sliders anchor-sliders"></div>
+      </section>
+    </aside>
+    <script type="module" src="./src/faceAnchorDemo.ts"></script>
+  </body>
+</html>

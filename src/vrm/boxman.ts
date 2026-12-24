@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { applyOverrides, type ModelOverrides, type Profile } from "../muscles/profile";
+import type { FaceAnchorWeights } from "../faceAnchor/arkit";
 import type { LoadedModel } from "./model";
 import { BoxOutlines } from "./outline";
 import { createBoxmanFace, EXPRESSION_PRESETS, type ExpressionPreset, type LookAtInputMax } from "./boxmanFace";
@@ -409,6 +410,8 @@ export interface BoxmanModel extends LoadedModel {
   getExpression(name: ExpressionPreset): number;
   /** yaw > 0 = toward the model's left (+X), pitch > 0 = up; degrees (VRM lookAt input). */
   setLookAt(yawDeg: number, pitchDeg: number): void;
+  /** The face by ARKit's blendshapes instead of the expressions and lookAt (faceanchor/README.md §2); undefined: back. */
+  setFaceAnchor(weights: FaceAnchorWeights | undefined): void;
 }
 
 /** Build the box man from the parameters, or from a skeleton (`from`, e.g. a VRM's; the parameters are then ignored). */
@@ -611,6 +614,7 @@ export function createBoxman(profile: Profile, params: Partial<BoxmanParams> = {
     setExpression: (name, weight) => face.setExpression(name, weight),
     getExpression: (name) => face.getExpression(name),
     setLookAt: (yaw, pitch) => face.setLookAt(yaw, pitch),
+    setFaceAnchor: (weights) => face.setFaceAnchor(weights),
   };
 }
 

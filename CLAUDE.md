@@ -154,6 +154,8 @@ both.UpperArm abduction=-70
 │  └─ README.md                    # 前腕ねじりボーンの提案（ドキュメントのみ）
 ├─ boxman/
 │  └─ README.md                    # box マン（プレースホルダー人形）の仕様
+├─ faceanchor/
+│  └─ README.md                    # face anchor（ARKit の 52 個）の box マンの顔と、VRM への変換例（実験）
 ├─ docs/
 │  └─ dependency-audit.md          # 依存パッケージの監査記録
 ├─ src/
@@ -161,6 +163,7 @@ both.UpperArm abduction=-70
 │  ├─ muscles/      # 純粋な数学: 合成・左右導出・正規化・クランプ・逆変換（three.js に依存しない）
 │  ├─ pose/         # JSON / 軽量テキストのパース・シリアライズ
 │  ├─ vrm/          # VRM 読み込み、正規化ボーンへの適用、拡張の読み取り
+│  ├─ faceAnchor/   # ARKit の blendshape の名前と、VRM の expression・lookAt への変換（three.js に依存しない）
 │  ├─ gizmo/        # 回転リングの描画とドラッグ
 │  ├─ ui/           # スライダー、テキストエディタ、プリセット
 │  └─ main.ts

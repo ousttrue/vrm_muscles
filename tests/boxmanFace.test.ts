@@ -51,7 +51,8 @@ describe("box man expressions (§5)", () => {
   it("has every VRM 1.0 preset but neutral as a morph target", () => {
     expect(EXPRESSION_PRESETS).toHaveLength(17);
     expect(EXPRESSION_PRESETS).not.toContain("neutral");
-    expect(Object.keys(face.morphTargetDictionary!)).toEqual([...EXPRESSION_PRESETS]);
+    // (then the face anchor's: tests/faceAnchor.test.ts)
+    expect(Object.keys(face.morphTargetDictionary!).slice(0, 17)).toEqual([...EXPRESSION_PRESETS]);
     for (const name of EXPRESSION_PRESETS) {
       const d = [face, iris].flatMap((mesh) => [...(mesh.geometry.morphAttributes.position![mesh.morphTargetDictionary![name]!]!.array as Float32Array)]);
       expect(d.some((v) => v !== 0), name).toBe(true);

@@ -73,10 +73,13 @@ button:hover { background: #474b53; }
 .note { color: #999; font-size: 11px; }
 .value-row { display: grid; grid-template-columns: 1fr 64px; grid-template-areas: "name num" "range range"; gap: 0 6px; align-items: center; font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 .value-sliders .value-row { grid-template-columns: 96px 1fr 56px; grid-template-areas: "name range num"; }
+.anchor-sliders .value-row { grid-template-columns: 148px 1fr 52px; }
+.figure-label { position: absolute; transform: translate(-50%, -100%); color: #ccc; font-size: 13px; pointer-events: none; text-align: center; width: max-content; max-width: 160px; }
 .value-name { grid-area: name; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .value-row input[type="range"] { grid-area: range; width: 100%; min-width: 0; margin: 0; }
 .value-num { grid-area: num; width: 100%; background: #1e1f22; color: #ddd; border: 1px solid #444; font-size: 12px; }
 .value-group { margin-top: 4px; font-size: 11px; color: #aaa; border-bottom: 1px solid #383a40; }
 #image-preview { display: block; width: 100%; margin-top: 6px; border-radius: 4px; }
 #cam-video { display: block; width: 100%; margin-top: 6px; border-radius: 4px; }
+#cam-video[hidden] { display: none; }
 #cam-video.mirror { transform: scaleX(-1); }

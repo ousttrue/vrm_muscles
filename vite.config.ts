@@ -5,13 +5,14 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   base: process.env.VITE_BASE ?? "/",
   build: {
-    // pages sharing src/main.ts (the standard demo and the lowerarm_twist / thumb3dof experiments), and the box man demo
+    // pages sharing src/main.ts (the standard demo and the lowerarm_twist / thumb3dof experiments), and the box man / faceanchor demos
     rolldownOptions: {
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         lowerarm_twist: fileURLToPath(new URL("./lowerarm_twist.html", import.meta.url)),
         thumb3dof: fileURLToPath(new URL("./thumb3dof.html", import.meta.url)),
         boxman: fileURLToPath(new URL("./boxman.html", import.meta.url)),
+        faceanchor: fileURLToPath(new URL("./faceanchor.html", import.meta.url)),
       },
     },
   },

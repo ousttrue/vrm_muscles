@@ -100,6 +100,20 @@ export async function detectImage(image: HTMLImageElement, poseModel: PoseModel 
   return toDetection(image.naturalWidth, image.naturalHeight, lm.pose.detect(image), lm.hand.detect(image), lm.face.detect(image));
 }
 
+/** Video: the face's blendshapes only (faceanchor.html); undefined while no face is seen. */
+export async function faceVideoDetector(): Promise<(video: HTMLVideoElement, timestampMs: number) => Record<string, number> | undefined> {
+  const make = (delegate: "GPU" | "CPU") =>
+    FaceLandmarker.createFromOptions(
+      { wasmLoaderPath, wasmBinaryPath },
+      { baseOptions: { modelAssetPath: modelUrl("face_landmarker.task"), delegate }, runningMode: "VIDEO", numFaces: 1, outputFaceBlendshapes: true },
+    );
+  const lm = await make("GPU").catch(() => make("CPU"));
+  return (video, t) => {
+    const found = lm.detectForVideo(video, t).faceBlendshapes[0];
+    return found && Object.fromEntries(found.categories.map((c) => [c.categoryName, c.score]));
+  };
+}
+
 /** Video: landmarkers that track from frame to frame (timestamps must increase). */
 export interface VideoDetector {
   /** "GPU" or "CPU" (when the GPU delegate failed). */
