@@ -18,6 +18,9 @@ export const ARKIT_BLENDSHAPES = [
 ] as const;
 export type ArkitBlendshape = (typeof ARKIT_BLENDSHAPES)[number];
 
+/** The VRM expression (BlendShapeClip) of a blendshape: its name with a capital, as models have it (faceanchor/README.md §4). */
+export const clipName = (name: ArkitBlendshape): string => name[0]!.toUpperCase() + name.slice(1);
+
 /** Blendshape name -> weight. Names left out are 0; names that are not ARKit's are ignored. */
 export type FaceAnchorWeights = Readonly<Partial<Record<string, number>>>;
 

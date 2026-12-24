@@ -4,7 +4,7 @@ ARKit の face anchor（52 個の blendshape の重み）で box マンの顔を
 
 - **そのまま**：box マンの顔を blendshape の名前のまま動かします（§2）。左右の目・眉・口の端が別々に動きます。
 - **変換**：expression のプリセットと lookAt に直します（§3）。ふつうの VRM を動かすためのものです。
-- ARKit の名前の expression を持つ VRM には、変換せずに入れます（§4）。
+- 52 個に当たる expression（`BrowDownLeft` など）を持つ VRM には、変換せずに入れます（§4）。
 
 **デモ: https://ousttrue.github.io/vrm_muscles/faceanchor.html**（スライダー・見本の顔・webcam の重みを、「そのまま」と「変換」の 2 体の box マンで見比べる。VRM をドロップすると並べて動かす）
 
@@ -77,11 +77,19 @@ morph target にしないもの：
 
 [boxman](../boxman/README.md) §7.3（画像・webcam）の変換とは式が違います。あちらは口の形をそれぞれ独立に取り、`surprised` は平均です。§7.3 は変えていません。
 
-## 4. ARKit の名前の expression を持つ VRM
+## 4. ARKit の 52 個の expression を持つ VRM
 
-「パーフェクトシンク」と呼ばれる、52 個の名前の custom expression を持つ VRM には、変換せずに重みをそのまま入れます。
+「パーフェクトシンク」と呼ばれる、52 個に当たる custom expression を持つ VRM には、変換せずに重みをそのまま入れます。
 
-- 52 個のうち 26 個以上の名前があれば、そのための VRM とみなします（大文字と小文字も一致）。
+- 52 個のうち 26 個以上の名前があれば、そのための VRM とみなします。
+- expression の名前は、ARKit の名前の**先頭を大文字にしたもの**（`BrowDownLeft`）を正とします。広く使われている書き分けに合わせています（参考：[パーフェクトシンク表情調整TIPS](https://hinzka.hatenablog.com/entry/2021/05/05/233915)）。
+
+  | もの | 名前 |
+  | --- | --- |
+  | 入力の重み（§1）、メッシュの blendshape（morph target。box マンも） | `browDownLeft`（ARKit のまま） |
+  | VRM の expression（0.x の BlendShapeClip） | `BrowDownLeft` |
+
+- 小文字始まりの expression を持つモデルも動くように、照合では大文字と小文字を区別しません。両方あれば大文字始まりのほうだけを使います。
 - そのときはプリセットには入れません。同じ動きが 2 回かかるためです。
 - `eyeLook*` は入れず、目は §3 の lookAt で動かします。
 

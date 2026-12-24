@@ -208,7 +208,7 @@ async function useVrm(file: File) {
     place();
     frameHeads();
     const perfect = hasArkitExpressions(Object.keys(vrm.vrm?.expressionManager?.expressionMap ?? {}));
-    vrmInfo.textContent = `${file.name}（${vrm.label}）: ${perfect ? "ARKit の名前の expression があるので、そのまま入れます（§4）" : "プリセットの expression に変換して入れます（§3）"}`;
+    vrmInfo.textContent = `${file.name}（${vrm.label}）: ${perfect ? "52 個の expression（BrowDownLeft など）があるので、そのまま入れます（§4）" : "プリセットの expression に変換して入れます（§3）"}`;
     show(weights);
   } catch (err) {
     vrmInfo.textContent = `読み込み失敗: ${err instanceof Error ? err.message : String(err)}`;
