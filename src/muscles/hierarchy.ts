@@ -23,7 +23,8 @@ const SIDE_PARENT: Readonly<Record<string, string>> = {
   Toes: "Foot",
 };
 
-function parentOf(bone: string): string | undefined {
+/** Parent bone (LowerArmTwist included between LowerArm and Hand, whether the profile has it or not). */
+export function parentOf(bone: string): string | undefined {
   const m = /^(left|right)(.+)$/.exec(bone);
   if (!m) return TRUNK_PARENT[bone];
   const side = m[1]!;

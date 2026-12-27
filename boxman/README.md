@@ -293,6 +293,7 @@ ih と relaxed は 0 です。lookAt は、yaw =（eyeLookOutLeft − eyeLookInL
 
 デモのテキスト欄は、[ポーズ表記 0.2](../tpose_muscle/SYNKAI_tpose_muscles.md#ポーズ表記) で今の状態をすべて表し、スライダーと両方向に同期します（`body` = 体型、`root`、マッスル、`expression`、`lookAt`）。
 
+- ポーズのファイル（`.txt`、`.json`）を、ビューかテキスト欄にドロップしても反映します。
 - 書かないセクションは「変更しない」です。`expression` や `lookAt` の行を消しても元の値のままです。戻すときは、`expression` だけの行（すべて 0）、`lookAt yaw=0 pitch=0`、`root` だけの行（レストの位置）、`muscles` だけの行（T-Pose）を書きます。
 - 書いたセクションの中の値は、消すと既定値に戻ります（マッスルの行を 1 つ消すと、そのボーンは 0°）。
 - `body` の肩幅・腰幅・腕の長さ・股下は、身長と頭身から決まる値と違うときだけ書き出します。VRM から生成しているときは、`body` を使いません。

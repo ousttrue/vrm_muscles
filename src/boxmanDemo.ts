@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { defaultProfile as profile } from "./muscles/profile";
-import { mergePose, parseMusclesObject, parsePoseText, serializePoseText, type Diagnostic, type FullPose, type PoseContext } from "./pose";
+import { mergePose, parseMusclesObject, parsePoseDocument, parsePoseText, serializePoseText, type Diagnostic, type FullPose, type ParseResult, type PoseContext } from "./pose";
 import { applyPose, loadVrmFromFile, type LoadedModel } from "./vrm/model";
-import { boxmanBody, boxmanBodyScale, boxmanParams, createBoxman, type BoxmanModel, type BoxmanParams, type BoxmanSkeleton } from "./vrm/boxman";
+import { BOXMAN_RANGES, boxmanBody, boxmanBodyScale, boxmanParams, boxmanParamsFromBody, clampBoxmanParams, createBoxman, type BoxmanModel, type BoxmanParams, type BoxmanSkeleton } from "./vrm/boxman";
 import { boxmanSkeletonFromVrm } from "./vrm/boxmanFromVrm";
 import { estimateShape, fitPose, type FitResult } from "./imagePose/fit";
 import { mirrorFit, smoothFit } from "./imagePose/stream";
@@ -14,6 +14,7 @@ import { MuscleGizmo } from "./gizmo/muscleGizmo";
 import { RootGizmo, type RootState } from "./gizmo/rootGizmo";
 import { PRESETS } from "./ui/presets";
 import { boneLabel } from "./ui/ja";
+import { acceptFile, isPoseFile } from "./ui/poseFile";
 import type { Quat, Vec3 } from "./muscles/math";
 
 /**
@@ -197,19 +198,19 @@ function sliderRow(parent: HTMLElement, label: string, min: number, max: number,
 }
 
 // --- left: body shape ---
-const SHAPE_ROWS: Array<[keyof BoxmanParams, string, number, number, number]> = [
-  ["height", "身長", 0.5, 2.5, 0.01],
-  ["heads", "頭身", 2, 9, 0.1],
-  ["shoulderWidth", "肩幅（UpperArm 間）", 0.1, 0.8, 0.005],
-  ["hipWidth", "腰幅（UpperLeg 間）", 0.05, 0.5, 0.005],
-  ["armLength", "腕の長さ（UpperArm〜Hand）", 0.1, 1.2, 0.005],
-  ["legLength", "股下（UpperLeg の高さ）", 0.1, 1.5, 0.005],
+const SHAPE_ROWS: Array<[key: keyof BoxmanParams, label: string, step: number]> = [
+  ["height", "身長", 0.01],
+  ["heads", "頭身", 0.1],
+  ["shoulderWidth", "肩幅（UpperArm 間）", 0.005],
+  ["hipWidth", "腰幅（UpperLeg 間）", 0.005],
+  ["armLength", "腕の長さ（UpperArm〜Hand）", 0.005],
+  ["legLength", "股下（UpperLeg の高さ）", 0.005],
 ];
 const shapeBox = $("shape-sliders");
 const shapeSetters = new Map<keyof BoxmanParams, (v: number) => void>();
 const shapeInputs: HTMLInputElement[] = [];
-for (const [key, label, min, max, step] of SHAPE_ROWS) {
-  const row = sliderRow(shapeBox, label, min, max, step, params[key], (v) => {
+for (const [key, label, step] of SHAPE_ROWS) {
+  const row = sliderRow(shapeBox, label, ...BOXMAN_RANGES[key], step, params[key], (v) => {
     const next = { ...params, [key]: v };
     if (key === "height" || key === "heads") {
       // the widths and lengths follow the body scale
@@ -238,18 +239,15 @@ $("shape-reset").addEventListener("click", () => {
 });
 
 // --- right: pose ---
-poseText.addEventListener("input", () => {
-  const r = parsePoseText(poseText.value, ctx());
-  const { body, expressions: ex, lookAt, ...rest } = mergePose(editBase, r.pose);
+/** Show a parsed document, laid over `base`. */
+function applyDocument(r: ParseResult, base: FullPose, fromText: boolean) {
+  const { body, expressions: ex, lookAt, ...rest } = mergePose(base, r.pose);
   const warnings: string[] = [];
   if (source) {
     if (r.pose.body) warnings.push("body: VRM から生成しているときは使いません（体型は VRM のもの）");
   } else if (body) {
-    // first the written values, then what follows from them (the widths and lengths of the clamped height)
-    const written = { ...body };
-    const clamped = clampParams(written);
-    const next = boxmanParams(written);
-    for (const key of [...clamped, ...clampParams(next)]) warnings.push(`body ${key}: このデモで扱える範囲に収めました（${next[key]}）`);
+    const { params: next, clamped } = boxmanParamsFromBody(body);
+    for (const key of clamped) warnings.push(`body ${key}: このデモで扱える範囲に収めました（${next[key]}）`);
     // rebuild only when the shape changes, not on every keystroke
     if (JSON.stringify(boxmanBody(next)) !== JSON.stringify(boxmanBody(params))) useParams(next);
   }
@@ -261,8 +259,12 @@ poseText.addEventListener("input", () => {
     if (missing.length) warnings.push(`expression: ${missing.join(", ")} は表示中のモデルにありません`);
   }
   if (lookAt) setLook(lookAt.yaw, lookAt.pitch);
-  setPose(rest, true, [...r.diagnostics, ...warnings.map((message) => ({ severity: "warning" as const, message }))]);
-});
+  setPose(rest, fromText, [...r.diagnostics, ...warnings.map((message) => ({ severity: "warning" as const, message }))]);
+}
+poseText.addEventListener("input", () => applyDocument(parsePoseDocument(poseText.value, ctx()), editBase, true));
+/** A pose file (text or JSON) dropped on the view or on the text. */
+const usePoseFile = async (file: File) => applyDocument(parsePoseDocument(await file.text(), ctx()), snapshot(), false);
+acceptFile(poseText, (file) => void usePoseFile(file));
 poseText.addEventListener("blur", refreshText);
 for (const p of PRESETS) {
   const b = Object.assign(document.createElement("button"), { type: "button", textContent: p.name });
@@ -423,6 +425,7 @@ viewport.addEventListener("drop", (e) => {
   viewport.classList.remove("dragover");
   const file = e.dataTransfer?.files[0];
   if (file?.type.startsWith("image/")) void useImage(file);
+  else if (file && isPoseFile(file)) void usePoseFile(file);
   else if (file) void useVrm(file);
 });
 /** Build the box man from a VRM file and show the VRM beside it. */
@@ -473,18 +476,9 @@ function restPositions(): Map<string, Vec3> {
   restCache = { model, rest };
   return rest;
 }
-/** Keep the parameters within the sliders' ranges (in place). Returns the ones changed. */
-function clampParams(next: Partial<BoxmanParams>): Array<keyof BoxmanParams> {
-  return SHAPE_ROWS.filter(([key, , min, max]) => {
-    const v = next[key];
-    if (v === undefined) return false;
-    next[key] = Math.min(max, Math.max(min, v));
-    return next[key] !== v;
-  }).map(([key]) => key);
-}
 /** Set the box man's parameters (from the text, an image or the webcam): a VRM source is dropped. */
 function useParams(next: BoxmanParams) {
-  clampParams(next);
+  clampBoxmanParams(next);
   if (source) {
     scene.remove(source.vrm.scene);
     source.vrm.dispose();

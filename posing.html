@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>box man posing</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <aside id="shape-panel" class="side-panel">
+      <h1>
+        ポーズ付け
+        <a id="repo-link" href="https://github.com/ousttrue/vrm_muscles/tree/master/posing" target="_blank" rel="noopener noreferrer" title="説明: posing/README.md" aria-label="GitHub repository">
+          <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+        </a>
+      </h1>
+      <div class="page-switch"><a href="./index.html">標準版</a> / <a href="./boxman.html">box man</a> / ポーズ付け</div>
+      <section>
+        <h2>リグ</h2>
+        <div class="tabs" id="rig-modes">
+          <button type="button" data-mode="full" data-tab="full" class="active">全身</button>
+          <button type="button" data-mode="sit" data-tab="sit">座り</button>
+          <button type="button" data-mode="hand" data-tab="hand">手</button>
+        </div>
+        <div data-for="full" class="note">丸いハンドルをドラッグすると、全身がついてきます（FBIK）。腰をクリックすると、移動・回転の gizmo が出ます。</div>
+        <div data-for="sit" class="note" hidden>腰は椅子に固定です。足・ひざのハンドルで脚を、手・頭のハンドルで上半身を動かします。</div>
+        <div data-for="hand" class="note" hidden>指先のハンドルは、その指の関節をまとめて動かします。曲げる向きのドラッグで曲げ、横のドラッグで開きます。四角いハンドルは指全体です。</div>
+      </section>
+      <section data-for="full sit">
+        <h2>固定する場所（ハンドルのクリックでも切り替え。固定中は黄色）</h2>
+        <div id="pins"></div>
+        <label class="twist-switch" data-for="full"><input type="checkbox" id="move-root" checked /> 手や頭を引いたとき、腰も動かす（足の固定が必要）</label>
+      </section>
+      <section data-for="sit" hidden>
+        <h2>椅子</h2>
+        <label class="value-row"><span class="value-name">座面の高さ（m）</span><input type="range" id="seat-range" step="0.005" /><input type="number" id="seat-num" class="value-num" step="0.005" /></label>
+        <div class="buttons"><button type="button" id="sit-reset">座りの初期姿勢に戻す</button></div>
+      </section>
+      <section data-for="hand" hidden>
+        <h2>手</h2>
+        <div class="tabs" id="hand-sides">
+          <button type="button" data-side="left" data-tab="left" class="active">左手</button>
+          <button type="button" data-side="right" data-tab="right">右手</button>
+        </div>
+        <label class="twist-switch"><input type="checkbox" id="both-hands" /> 両手を同じ形にする</label>
+        <label class="twist-switch"><input type="checkbox" id="with-thumb" checked /> 指全体のハンドルに親指も含める</label>
+      </section>
+      <section>
+        <h2>編集</h2>
+        <div class="buttons">
+          <button type="button" id="undo" title="Ctrl+Z">元に戻す</button>
+          <button type="button" id="redo" title="Ctrl+Y">やり直す</button>
+          <button type="button" id="reset-root">root リセット</button>
+        </div>
+        <div class="buttons">
+          <button type="button" id="mirror">左右反転</button>
+          <button type="button" id="left-to-right">左 → 右へコピー</button>
+          <button type="button" id="right-to-left">右 → 左へコピー</button>
+        </div>
+      </section>
+      <div class="note">体の部位をクリックすると、マッスルごとの回転リングが出ます。右ドラッグで視点の回転、中ドラッグで移動、ホイールでズーム。</div>
+    </aside>
+    <div id="viewport"><div id="drop-hint">ポーズのテキストをここにドロップ</div></div>
+    <aside id="panel" class="side-panel">
+      <div id="selected-bone"></div>
+      <section>
+        <h2>プリセット（全身）</h2>
+        <div id="presets" class="buttons"></div>
+        <h2>プリセット（部分）</h2>
+        <div id="partial-presets" class="buttons"></div>
+      </section>
+      <section>
+        <h2>テキストをダウンロード（ほかのデモにドロップすると、同じポーズになります）</h2>
+        <label class="value-row"><span class="value-name">ファイル名</span><input type="text" id="file-name" value="pose" class="file-name" /></label>
+        <div class="buttons" id="downloads"></div>
+      </section>
+      <section>
+        <h2>ポーズ（tpose_muscle のテキスト表記）</h2>
+        <textarea id="pose-text" spellcheck="false"></textarea>
+        <ul id="diagnostics"></ul>
+      </section>
+    </aside>
+    <script type="module" src="./src/posingDemo.ts"></script>
+  </body>
+</html>

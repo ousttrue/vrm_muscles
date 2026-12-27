@@ -6,7 +6,7 @@ import {
   defaultContext,
   mergePose,
   parseMusclesObject,
-  parsePoseJson,
+  parsePoseDocument,
   parsePoseText,
   serializePoseJson,
   serializePoseText,
@@ -24,6 +24,7 @@ import { RootGizmo, type RootState } from "./gizmo/rootGizmo";
 import { MuscleSliders } from "./ui/muscleSliders";
 import { PRESETS } from "./ui/presets";
 import { boneLabel } from "./ui/ja";
+import { acceptFile, isPoseFile } from "./ui/poseFile";
 import type { Quat, Vec3 } from "./muscles/math";
 
 // The page picks the profile: index.html = synkai.default/0.1, lowerarm_twist.html = the lowerarm_twist experiment,
@@ -123,10 +124,10 @@ function showDiagnostics(list: readonly Diagnostic[]) {
 
 // --- editors (text / JSON, synced both ways) ---
 poseText.addEventListener("input", () => {
-  setParsed(editBase, parsePoseText(poseText.value, context()), "text");
+  setParsed(editBase, parsePoseDocument(poseText.value, context()), "text");
 });
 poseJson.addEventListener("input", () => {
-  setParsed(editBase, parsePoseJson(poseJson.value, context()), "json");
+  setParsed(editBase, parsePoseDocument(poseJson.value, context()), "json");
 });
 // Re-format the edited view when it loses focus, so it shows the clamped / normalized result.
 poseText.addEventListener("blur", () => {
@@ -135,7 +136,7 @@ poseText.addEventListener("blur", () => {
 });
 poseJson.addEventListener("blur", () => {
   editBase = pose;
-  const hasError = parsePoseJson(poseJson.value, context()).diagnostics.some((d) => d.severity === "error");
+  const hasError = parsePoseDocument(poseJson.value, context()).diagnostics.some((d) => d.severity === "error");
   if (!hasError) poseJson.value = serializePoseJson(pose, context());
 });
 
@@ -161,10 +162,12 @@ $("paste").addEventListener("click", async () => {
     showDiagnostics([{ severity: "error", message: "クリップボードを読めませんでした（ブラウザの許可を確認してください）" }]);
     return;
   }
-  const isJson = text.trimStart().startsWith("{");
-  const r = isJson ? parsePoseJson(text, context()) : parsePoseText(text, context());
-  setParsed(pose, r, "load");
+  setParsed(pose, parsePoseDocument(text, context()), "load");
 });
+
+/** A pose file (text or JSON) dropped on the view or on the text boxes. */
+const usePoseFile = async (file: File) => setParsed(pose, parsePoseDocument(await file.text(), context()), "load");
+for (const box of [poseText, poseJson]) acceptFile(box, (file) => void usePoseFile(file));
 
 $("vrma").addEventListener("click", () => {
   if (!model) return;
@@ -264,6 +267,7 @@ viewport.addEventListener("drop", async (e) => {
   viewport.classList.remove("dragover");
   const file = e.dataTransfer?.files[0];
   if (!file) return;
+  if (isPoseFile(file)) return void usePoseFile(file);
   // A .vrma sets the pose to its first frame; anything else is loaded as a VRM.
   const buf = await file.arrayBuffer();
   if (isVrma(buf)) {

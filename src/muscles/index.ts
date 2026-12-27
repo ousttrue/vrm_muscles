@@ -5,3 +5,4 @@ export * from "./compose";
 export * from "./decompose";
 export * from "./twist";
 export * from "./hierarchy";
+export * from "./mirror";

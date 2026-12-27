@@ -22,6 +22,7 @@ GitHub Pages に静的サイトとしてホストする（サーバー処理な�
 - 仕様にない挙動を足したくなったら、勝手に実装せず「仕様の未決事項」として提案する。
 - 例外: `lowerarm_twist.html` は仕様外の実験ページ（`lowerarm_twist/README.md`）。プロファイル
   `src/profile/synkai.lowerarm_twist-0.1.json`（default の lowerArm.twist を新ボーン `{side}LowerArmTwist` へ移したもの）を使う。
+  `posing.html`（ポーズ付けの実験）の体もこのプロファイルで、VRMC_node_constraint をつねに有効にする。
   標準版（`index.html`、synkai.default/0.1）の挙動は変えない。VRM 向けの出力ではひねりを Hand に畳み込む（`src/muscles/twist.ts`）。
 - 例外: `thumb3dof.html` も仕様外の実験ページ（`tpose_muscle/thumb.md`）。プロファイル
   `src/profile/synkai.thumb3dof-0.1.json`（default の {side}ThumbMetacarpal に twist を 3 つ目＝最内として足したもの、計 91）を使う。
@@ -164,6 +165,8 @@ lookAt yaw=15 pitch=-5
 │  └─ README.md                    # 前腕ねじりボーンの提案（ドキュメントのみ）
 ├─ boxman/
 │  └─ README.md                    # box マン（プレースホルダー人形）の仕様
+├─ posing/
+│  └─ README.md                    # ポーズ付けのリグ（全身の IK・座り・手）の説明（実験）
 ├─ faceanchor/
 │  └─ README.md                    # face anchor（ARKit の 52 個）の box マンの顔と、VRM への変換例（実験）
 ├─ docs/
@@ -171,6 +174,7 @@ lookAt yaw=15 pitch=-5
 ├─ src/
 │  ├─ profile/synkai.default-0.1.json
 │  ├─ muscles/      # 純粋な数学: 合成・左右導出・正規化・クランプ・逆変換（three.js に依存しない）
+│  ├─ ik/           # ポーズ付けの IK（未知数はマッスルの角度そのもの。three.js に依存しない）
 │  ├─ pose/         # JSON / 軽量テキストのパース・シリアライズ
 │  ├─ schema/       # ポーズ JSON の JSON Schema の生成
 │  ├─ vrm/          # VRM 読み込み、正規化ボーンへの適用、拡張の読み取り
