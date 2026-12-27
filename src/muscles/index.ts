@@ -4,3 +4,4 @@ export * from "./range";
 export * from "./compose";
 export * from "./decompose";
 export * from "./twist";
+export * from "./hierarchy";

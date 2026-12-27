@@ -169,7 +169,7 @@ describe("model context", () => {
   it("uses model-specific limits for clamping", () => {
     const e = applyOverrides(P, { limits: { "leftUpperArm.abduction": { min: -75, max: 90 } } });
     const { pose } = parsePoseText("leftUpperArm abduction=-80\n", { profile: P, limits: e.limits });
-    expect(pose.muscles["leftUpperArm.abduction"]).toBe(-75);
+    expect(pose.muscles?.["leftUpperArm.abduction"]).toBe(-75);
   });
 });
 

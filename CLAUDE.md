@@ -97,9 +97,13 @@ GitHub Pages に静的サイトとしてホストする（サーバー処理な�
 ### ポーズ表記
 JSON:
 ```json
-{ "format": "synkai.humanoidPose", "version": "0.1", "profile": "synkai.default/0.1",
+{ "$schema": "https://ousttrue.github.io/vrm_muscles/schema/pose-0.2.schema.json",
+  "format": "synkai.humanoidPose", "version": "0.2", "profile": "synkai.default/0.1",
+  "body": { "height": 1.58, "heads": 6 },
   "root": { "position": [0, 0.92, 0], "rotation": [0, 0, 0, 1] },
-  "muscles": { "leftUpperArm.abduction": -70 } }
+  "muscles": { "leftUpperArm.abduction": -70 },
+  "expressions": { "preset": { "happy": 0.6 }, "custom": { "BrowDownLeft": 0.3 } },
+  "lookAt": { "yaw": 15, "pitch": -5 } }
 ```
 軽量テキスト:
 ```
@@ -107,8 +111,14 @@ JSON:
 root pos=0,0.92,0
 leftUpperArm abduction=-70
 both.UpperArm abduction=-70
+expression happy=0.6 custom.BrowDownLeft=0.3
+lookAt yaw=15 pitch=-5
 # コメント
 ```
+- 書かないセクションは「変更しない」。0.1 の文書だけは、省略した root / muscles が既定値（レスト・T-Pose）。
+- `"parts": ["legs"]`（テキストは `@parts legs`）で部分ポーズ。部位は legs / leftHand / rightHand（手は指だけ、手首は含まない）。
+  合成は部分木の上書き: 部位の中の書かれていないマッスルは 0°、部位の外は変えない。
+- JSON Schema は `npm run schema` でプロファイルから生成する（`public/schema/`）。手で編集しない。
 - 書かれていないマッスルは 0°。`@profile` は省略可。`both.` は left/right の両方に同じ値を入れる。
 - パーサーは不明なボーン名・マッスル名・構文エラーを行番号付きで報告し、他の行は読み込む。
 - 出力時は 0° のマッスルを省き、ボーン順はプロファイル順で安定させる（差分が読みやすいように）。
@@ -162,6 +172,7 @@ both.UpperArm abduction=-70
 │  ├─ profile/synkai.default-0.1.json
 │  ├─ muscles/      # 純粋な数学: 合成・左右導出・正規化・クランプ・逆変換（three.js に依存しない）
 │  ├─ pose/         # JSON / 軽量テキストのパース・シリアライズ
+│  ├─ schema/       # ポーズ JSON の JSON Schema の生成
 │  ├─ vrm/          # VRM 読み込み、正規化ボーンへの適用、拡張の読み取り
 │  ├─ faceAnchor/   # ARKit の blendshape の名前と、VRM の expression・lookAt への変換（three.js に依存しない）
 │  ├─ gizmo/        # 回転リングの描画とドラッグ
@@ -208,6 +219,7 @@ npm run dev       # 開発サーバー
 npm run build     # 本番ビルド（dist/）
 npm run preview   # ビルド結果の確認
 npm test          # Vitest
+npm run schema    # ポーズの JSON Schema を public/schema/ に生成
 npm run typecheck # tsc --noEmit
 ```
 

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { defaultProfile as profile } from "./muscles/profile";
-import { parseMusclesObject, parsePoseText, serializePoseText, type Diagnostic, type Pose, type PoseContext } from "./pose";
+import { mergePose, parseMusclesObject, parsePoseText, serializePoseText, unusedSections, type Diagnostic, type FullPose, type PoseContext } from "./pose";
 import { applyPose, loadVrmFromFile, type LoadedModel } from "./vrm/model";
 import { boxmanBodyScale, boxmanParams, createBoxman, type BoxmanModel, type BoxmanParams, type BoxmanSkeleton } from "./vrm/boxman";
 import { boxmanSkeletonFromVrm } from "./vrm/boxmanFromVrm";
@@ -67,7 +67,9 @@ scene.add(model.scene);
 let source: { name: string; skeleton: BoxmanSkeleton; vrm: LoadedModel } | undefined;
 /** Where the VRM stands, beside the box man (toward the model's right = screen left). */
 const VRM_OFFSET_X = -0.9;
-let pose: Pose = { profile: profile.id, muscles: {} };
+let pose: FullPose = { profile: profile.id, muscles: {} };
+/** What an edited text is laid over: the pose before the edit. */
+let editBase = pose;
 const expressions = new Map<ExpressionPreset, number>();
 const look = { yaw: 0, pitch: 0 };
 /** Muscle limits: the box man's (from a VRM: its bones and SYNKAI_tpose_muscles overrides). */
@@ -84,8 +86,9 @@ function showDiagnostics(list: readonly Diagnostic[]) {
   );
 }
 
-function setPose(next: Pose, fromText: boolean, diagnostics: readonly Diagnostic[] = []) {
+function setPose(next: FullPose, fromText: boolean, diagnostics: readonly Diagnostic[] = []) {
   pose = next;
+  if (!fromText) editBase = pose;
   if (!fromText) poseText.value = serializePoseText(pose, ctx());
   showDiagnostics([...(source?.vrm.diagnostics ?? []), ...diagnostics]);
   applyPose(model, pose.muscles, pose.root);
@@ -197,15 +200,20 @@ $("shape-reset").addEventListener("click", () => {
 // --- right: pose ---
 poseText.addEventListener("input", () => {
   const r = parsePoseText(poseText.value, ctx());
-  setPose(r.pose, true, r.diagnostics);
+  // TODO: expressions, lookAt and body have sliders here, but are not driven by the text yet
+  const { expressions: _e, lookAt: _l, body: _b, ...shown } = r.pose;
+  setPose(mergePose(editBase, shown), true, [...r.diagnostics, ...unusedSections(r.pose, "テキスト・JSON から読みましたが、このデモではまだ反映しません")]);
 });
-poseText.addEventListener("blur", () => (poseText.value = serializePoseText(pose, ctx())));
+poseText.addEventListener("blur", () => {
+  editBase = pose;
+  poseText.value = serializePoseText(pose, ctx());
+});
 const presetBox = $("presets");
 for (const p of PRESETS) {
   const b = Object.assign(document.createElement("button"), { type: "button", textContent: p.name });
   b.addEventListener("click", () => {
     const r = parsePoseText(p.text, ctx());
-    setPose(pose.root ? { ...r.pose, root: pose.root } : r.pose, false, r.diagnostics);
+    setPose({ profile: profile.id, muscles: r.pose.muscles ?? {}, ...(pose.root ? { root: pose.root } : {}) }, false, r.diagnostics);
   });
   presetBox.appendChild(b);
 }
@@ -543,7 +551,7 @@ function camFrame() {
     r = smoothFit(cam.prev, r, camSmoothing);
     cam.prev = r;
     warnings = r.warnings;
-    pose = { profile: profile.id, root: r.root, muscles: r.muscles };
+    editBase = pose = { profile: profile.id, root: r.root, muscles: r.muscles };
     applyPose(model, pose.muscles, pose.root);
     if (source) applyVrmPose(source.vrm);
     if (camFace.checked) {
