@@ -182,14 +182,16 @@ $("reset-root").addEventListener("click", () => {
 
 // --- presets ---
 const presetBox = $("presets");
+const partialPresetBox = $("partial-presets");
 function buildPresets() {
   presetBox.replaceChildren();
-  const add = (name: string, apply: () => void) => {
+  partialPresetBox.replaceChildren();
+  const add = (name: string, apply: () => void, box = presetBox) => {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = name;
     b.addEventListener("click", apply);
-    presetBox.appendChild(b);
+    box.appendChild(b);
   };
   const withRoot = (muscles: Record<string, number>): FullPose => ({ profile: profile.id, muscles, ...(pose.root ? { root: pose.root } : {}) });
   for (const p of PRESETS) {
@@ -197,7 +199,7 @@ function buildPresets() {
       const r = parsePoseText(p.text, context());
       const { root, ...rest } = r.pose; // presets keep the current root
       setPose(mergePose(pose, rest), "load", r.diagnostics);
-    });
+    }, p.partial ? partialPresetBox : presetBox);
   }
   for (const p of model?.extension.poses ?? []) {
     add(`${p.name}（モデル）`, () => {

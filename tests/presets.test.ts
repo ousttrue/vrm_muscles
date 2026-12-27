@@ -7,6 +7,7 @@ describe("presets", () => {
   for (const p of PRESETS) {
     it(`${p.name} parses without diagnostics`, () => {
       expect(parsePoseText(p.text).diagnostics).toEqual([]);
+      expect(!!parsePoseText(p.text).pose.parts).toBe(!!p.partial);
     });
   }
   it("T-Pose is all zero", () => {

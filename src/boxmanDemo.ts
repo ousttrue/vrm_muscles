@@ -208,7 +208,6 @@ poseText.addEventListener("blur", () => {
   editBase = pose;
   poseText.value = serializePoseText(pose, ctx());
 });
-const presetBox = $("presets");
 for (const p of PRESETS) {
   const b = Object.assign(document.createElement("button"), { type: "button", textContent: p.name });
   b.addEventListener("click", () => {
@@ -216,7 +215,7 @@ for (const p of PRESETS) {
     const { root: _r, ...rest } = r.pose; // presets keep the current root
     setPose(mergePose(pose, rest), false, r.diagnostics);
   });
-  presetBox.appendChild(b);
+  $(p.partial ? "partial-presets" : "presets").appendChild(b);
 }
 
 // --- right: expressions ---

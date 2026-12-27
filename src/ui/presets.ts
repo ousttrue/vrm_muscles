@@ -2,6 +2,8 @@
 export interface Preset {
   name: string;
   text: string;
+  /** A partial pose (its text has @parts): shown apart from the full-body ones. */
+  partial?: true;
 }
 
 const SIT_LEGS = ["both.UpperLeg flexion=90", "both.LowerLeg flexion=90"];
@@ -39,8 +41,8 @@ export const PRESETS: readonly Preset[] = [
     ].join("\n"),
   },
   // Partial poses: they overwrite only their parts of the current pose ("muscles" alone: all of the part is 0°).
-  { name: "座り（脚だけ）", text: ["@parts legs", ...SIT_LEGS, ""].join("\n") },
-  { name: "脚を戻す", text: "@parts legs\nmuscles\n" },
-  { name: "グー（両手だけ）", text: ["@parts leftHand rightHand", ...FIST, ""].join("\n") },
-  { name: "パー（両手だけ）", text: "@parts leftHand rightHand\nmuscles\n" },
+  { name: "座り（脚だけ）", partial: true, text: ["@parts legs", ...SIT_LEGS, ""].join("\n") },
+  { name: "脚を戻す", partial: true, text: "@parts legs\nmuscles\n" },
+  { name: "グー（両手だけ）", partial: true, text: ["@parts leftHand rightHand", ...FIST, ""].join("\n") },
+  { name: "パー（両手だけ）", partial: true, text: "@parts leftHand rightHand\nmuscles\n" },
 ];
