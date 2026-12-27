@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultProfile as P, isInSubtree, lowerarmTwistProfile, partBones } from "../src/muscles";
 import { mergePose, parsePoseJson, parsePoseText, serializePoseJson, serializePoseText, type FullPose, type Pose } from "../src/pose";
-import { createBoxman } from "../src/vrm/boxman";
+import { boxmanBody, boxmanParams, createBoxman } from "../src/vrm/boxman";
 
 const json = (o: object) => parsePoseJson(JSON.stringify({ format: "synkai.humanoidPose", ...o }));
 
@@ -120,5 +120,15 @@ describe("mergePose", () => {
   it("sections left out stay; root {} is the default root; muscles {} is the T-Pose", () => {
     expect(mergePose(base, { profile: P.id, lookAt: { yaw: 1, pitch: 0 } })).toEqual({ ...base, lookAt: { yaw: 1, pitch: 0 } });
     expect(mergePose(base, { profile: P.id, root: {}, muscles: {} })).toEqual({ profile: P.id, muscles: {} });
+  });
+});
+
+describe("box man shape <-> body", () => {
+  it("leaves out what follows from the height and the heads, and reads back the same shape", () => {
+    expect(boxmanBody(boxmanParams())).toEqual({ height: 1.58, heads: 6 });
+    const p = boxmanParams({ height: 1.7123456, heads: 7, armLength: 0.6 });
+    expect(boxmanBody(p)).toEqual({ height: 1.7123, heads: 7, armLength: 0.6 });
+    const back = boxmanParams(boxmanBody(p));
+    for (const k of Object.keys(p) as Array<keyof typeof p>) expect(back[k]).toBeCloseTo(p[k], 3);
   });
 });

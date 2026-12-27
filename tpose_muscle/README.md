@@ -59,7 +59,7 @@ JSON:
 
 - `$schema` があると、VS Code などで名前の補完・説明と、名前・型・範囲の検証が効きます。
 - schema はプロファイルから `npm run schema` で生成します（`src/schema/poseSchema.ts` → `public/schema/`）。古いままだとテストが失敗します。
-- デモは部分ポーズを今のポーズに重ねます。expressions・lookAt・body は読んで検証しますが、まだ画面には反映しません。
+- デモは部分ポーズを今のポーズに重ねます。expressions・lookAt・body は [box man のデモ](https://ousttrue.github.io/vrm_muscles/boxman.html) で反映します（マッスルのデモでは検証だけ）。
 
 ## 名前と日本語の対応
 

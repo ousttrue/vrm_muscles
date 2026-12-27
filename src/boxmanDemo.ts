@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { defaultProfile as profile } from "./muscles/profile";
-import { mergePose, parseMusclesObject, parsePoseText, serializePoseText, unusedSections, type Diagnostic, type FullPose, type PoseContext } from "./pose";
+import { mergePose, parseMusclesObject, parsePoseText, serializePoseText, type Diagnostic, type FullPose, type PoseContext } from "./pose";
 import { applyPose, loadVrmFromFile, type LoadedModel } from "./vrm/model";
-import { boxmanBodyScale, boxmanParams, createBoxman, type BoxmanModel, type BoxmanParams, type BoxmanSkeleton } from "./vrm/boxman";
+import { boxmanBody, boxmanBodyScale, boxmanParams, createBoxman, type BoxmanModel, type BoxmanParams, type BoxmanSkeleton } from "./vrm/boxman";
 import { boxmanSkeletonFromVrm } from "./vrm/boxmanFromVrm";
 import { estimateShape, fitPose, type FitResult } from "./imagePose/fit";
 import { mirrorFit, smoothFit } from "./imagePose/stream";
@@ -22,6 +22,7 @@ import type { Quat, Vec3 } from "./muscles/math";
  * VRM can be shown beside it with the same pose, expressions and lookAt. Dropping a photo of a person sets the
  * body shape, pose, expressions and lookAt from it (boxman/README.md §7, MediaPipe); the webcam drives the
  * pose, expressions and lookAt frame by frame (§7.4).
+ * The text holds all of it (pose notation 0.2: body, root, muscles, expression, lookAt), synced both ways.
  */
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -68,12 +69,41 @@ let source: { name: string; skeleton: BoxmanSkeleton; vrm: LoadedModel } | undef
 /** Where the VRM stands, beside the box man (toward the model's right = screen left). */
 const VRM_OFFSET_X = -0.9;
 let pose: FullPose = { profile: profile.id, muscles: {} };
-/** What an edited text is laid over: the pose before the edit. */
-let editBase = pose;
 const expressions = new Map<ExpressionPreset, number>();
+/** Expressions from the text that the box man lacks (neutral and custom ones): only for the VRM beside it. */
+let vrmExpressions: Record<string, number> = {};
 const look = { yaw: 0, pitch: 0 };
 /** Muscle limits: the box man's (from a VRM: its bones and SYNKAI_tpose_muscles overrides). */
 const ctx = (): PoseContext => ({ profile, limits: model.effective.limits });
+
+/** Everything shown, as one pose document. All the sections are there, so that the text says it all. */
+function snapshot(): FullPose {
+  const round = (v: number) => Math.round(v * 1000) / 1000;
+  const { neutral, ...custom } = vrmExpressions;
+  const preset: Record<string, number> = {};
+  for (const name of exprSetters.keys()) {
+    const w = round(expressions.get(name) ?? 0);
+    if (w && !isLook(name)) preset[name] = w; // the look* presets are not part of the notation (use lookAt)
+  }
+  if (neutral) preset.neutral = neutral;
+  return {
+    ...pose,
+    root: pose.root ?? {},
+    // built from a VRM: the shape is the VRM's
+    ...(source ? {} : { body: boxmanBody(params) }),
+    expressions: { preset, custom },
+    lookAt: { yaw: round(look.yaw), pitch: round(look.pitch) },
+  };
+}
+const isLook = (name: string) => name.startsWith("look");
+
+/** What an edited text is laid over: what was shown before the edit. */
+let editBase: FullPose = pose;
+/** Write the current state to the text. */
+function refreshText() {
+  editBase = snapshot();
+  poseText.value = serializePoseText(editBase, ctx());
+}
 
 function showDiagnostics(list: readonly Diagnostic[]) {
   diagList.replaceChildren(
@@ -88,8 +118,7 @@ function showDiagnostics(list: readonly Diagnostic[]) {
 
 function setPose(next: FullPose, fromText: boolean, diagnostics: readonly Diagnostic[] = []) {
   pose = next;
-  if (!fromText) editBase = pose;
-  if (!fromText) poseText.value = serializePoseText(pose, ctx());
+  if (!fromText) refreshText();
   showDiagnostics([...(source?.vrm.diagnostics ?? []), ...diagnostics]);
   applyPose(model, pose.muscles, pose.root);
   if (source) applyVrmPose(source.vrm);
@@ -103,6 +132,15 @@ function applyVrmPose(vrm: LoadedModel) {
 function setExpression(name: ExpressionPreset, w: number) {
   model.setExpression(name, w);
   source?.vrm.vrm?.expressionManager?.setValue(name, w);
+}
+
+/** Set the neutral / custom expressions of the VRM. Returns the names it does not have. */
+function setVrmExpressions(values: Record<string, number>): string[] {
+  const manager = source?.vrm.vrm?.expressionManager;
+  for (const name of Object.keys(vrmExpressions)) manager?.setValue(name, 0);
+  vrmExpressions = values;
+  for (const [name, w] of Object.entries(values)) manager?.setValue(name, w);
+  return Object.keys(values).filter((name) => name !== "neutral" && !manager?.getExpression(name));
 }
 
 function setLookAt() {
@@ -181,6 +219,7 @@ for (const [key, label, min, max, step] of SHAPE_ROWS) {
     params = next;
     refreshShapeSliders(key);
     rebuild();
+    refreshText();
   });
   shapeSetters.set(key, row.set);
   shapeInputs.push(...row.inputs);
@@ -195,19 +234,36 @@ $("shape-reset").addEventListener("click", () => {
   params = boxmanParams();
   refreshShapeSliders();
   rebuild();
+  refreshText();
 });
 
 // --- right: pose ---
 poseText.addEventListener("input", () => {
   const r = parsePoseText(poseText.value, ctx());
-  // TODO: expressions, lookAt and body have sliders here, but are not driven by the text yet
-  const { expressions: _e, lookAt: _l, body: _b, ...shown } = r.pose;
-  setPose(mergePose(editBase, shown), true, [...r.diagnostics, ...unusedSections(r.pose, "テキスト・JSON から読みましたが、このデモではまだ反映しません")]);
+  const { body, expressions: ex, lookAt, ...rest } = mergePose(editBase, r.pose);
+  const warnings: string[] = [];
+  if (source) {
+    if (r.pose.body) warnings.push("body: VRM から生成しているときは使いません（体型は VRM のもの）");
+  } else if (body) {
+    // first the written values, then what follows from them (the widths and lengths of the clamped height)
+    const written = { ...body };
+    const clamped = clampParams(written);
+    const next = boxmanParams(written);
+    for (const key of [...clamped, ...clampParams(next)]) warnings.push(`body ${key}: このデモで扱える範囲に収めました（${next[key]}）`);
+    // rebuild only when the shape changes, not on every keystroke
+    if (JSON.stringify(boxmanBody(next)) !== JSON.stringify(boxmanBody(params))) useParams(next);
+  }
+  if (ex) {
+    const { neutral, ...preset } = ex.preset ?? {};
+    const looks = [...expressions].filter(([name]) => isLook(name));
+    setExpressions({ ...preset, ...Object.fromEntries(looks) });
+    const missing = setVrmExpressions({ ...ex.custom, ...(neutral ? { neutral } : {}) });
+    if (missing.length) warnings.push(`expression: ${missing.join(", ")} は表示中のモデルにありません`);
+  }
+  if (lookAt) setLook(lookAt.yaw, lookAt.pitch);
+  setPose(rest, true, [...r.diagnostics, ...warnings.map((message) => ({ severity: "warning" as const, message }))]);
 });
-poseText.addEventListener("blur", () => {
-  editBase = pose;
-  poseText.value = serializePoseText(pose, ctx());
-});
+poseText.addEventListener("blur", refreshText);
 for (const p of PRESETS) {
   const b = Object.assign(document.createElement("button"), { type: "button", textContent: p.name });
   b.addEventListener("click", () => {
@@ -233,6 +289,7 @@ for (const [group, names] of EXPRESSION_GROUPS) {
     const row = sliderRow(exprBox, name, 0, 1, 0.01, 0, (v) => {
       expressions.set(name, v);
       setExpression(name, v);
+      refreshText();
     });
     exprSetters.set(name, row.set);
   }
@@ -240,7 +297,9 @@ for (const [group, names] of EXPRESSION_GROUPS) {
 $("expression-reset").addEventListener("click", () => {
   for (const name of expressions.keys()) setExpression(name, 0);
   expressions.clear();
+  setVrmExpressions({});
   for (const set of exprSetters.values()) set(0);
+  refreshText();
 });
 /** Set all the expressions (missing: 0), sliders included. */
 function setExpressions(values: Partial<Record<ExpressionPreset, number>>, sliders = true) {
@@ -270,18 +329,27 @@ const lookSetters = [
     look.yaw = v;
     setLookAt();
     showLook();
+    refreshText();
   }),
   sliderRow(lookBox, "pitch（+ = 上）", -90, 90, 1, 0, (v) => {
     look.pitch = v;
     setLookAt();
     showLook();
+    refreshText();
   }),
 ];
-$("lookat-reset").addEventListener("click", () => {
-  look.yaw = look.pitch = 0;
-  for (const s of lookSetters) s.set(0);
+/** Set the gaze, sliders included. */
+function setLook(yaw: number, pitch: number) {
+  look.yaw = yaw;
+  look.pitch = pitch;
+  lookSetters[0]!.set(yaw);
+  lookSetters[1]!.set(pitch);
   setLookAt();
   showLook();
+}
+$("lookat-reset").addEventListener("click", () => {
+  setLook(0, 0);
+  refreshText();
 });
 showLook();
 
@@ -373,6 +441,7 @@ async function useVrm(file: File) {
     scene.add(vrm.scene);
     rebuild();
     for (const [name, w] of expressions) setExpression(name, w);
+    setVrmExpressions(vrmExpressions);
     setLookAt();
     // re-read the pose against the new limits (clamped, warnings for missing bones)
     const diag: Diagnostic[] = [];
@@ -404,9 +473,18 @@ function restPositions(): Map<string, Vec3> {
   restCache = { model, rest };
   return rest;
 }
-/** Set the box man's parameters (from an image or the webcam): a VRM source is dropped. */
+/** Keep the parameters within the sliders' ranges (in place). Returns the ones changed. */
+function clampParams(next: Partial<BoxmanParams>): Array<keyof BoxmanParams> {
+  return SHAPE_ROWS.filter(([key, , min, max]) => {
+    const v = next[key];
+    if (v === undefined) return false;
+    next[key] = Math.min(max, Math.max(min, v));
+    return next[key] !== v;
+  }).map(([key]) => key);
+}
+/** Set the box man's parameters (from the text, an image or the webcam): a VRM source is dropped. */
 function useParams(next: BoxmanParams) {
-  for (const [key, , min, max] of SHAPE_ROWS) next[key] = Math.min(max, Math.max(min, next[key]));
+  clampParams(next);
   if (source) {
     scene.remove(source.vrm.scene);
     source.vrm.dispose();
@@ -445,12 +523,8 @@ async function useImage(file: File) {
     const warnings: Diagnostic[] = [...shape.warnings, ...fit.warnings].map((message) => ({ severity: "warning", message: `画像: ${message}` }));
     setPose({ profile: profile.id, root: fit.root, muscles: fit.muscles }, false, warnings);
     setExpressions(fit.expressions);
-    look.yaw = fit.look?.yaw ?? 0;
-    look.pitch = fit.look?.pitch ?? 0;
-    lookSetters[0]!.set(look.yaw);
-    lookSetters[1]!.set(look.pitch);
-    setLookAt();
-    showLook();
+    setLook(fit.look?.yaw ?? 0, fit.look?.pitch ?? 0);
+    refreshText();
     imagePreview.hidden = false;
     drawPreview(imagePreview, img, det, fit.hands);
     const found = [det.hands.length ? `手 ${det.hands.length}` : "", det.face ? "顔" : ""].filter(Boolean).join("・");
@@ -526,7 +600,7 @@ function camStop() {
   camShapeButton.disabled = true;
   cam.shape = undefined;
   // leave the last pose in the text and sliders
-  poseText.value = serializePoseText(pose, ctx());
+  refreshText();
   for (const [name, set] of exprSetters) set(expressions.get(name) ?? 0);
   camInfo.textContent = "停止しました（最後のポーズはそのまま）";
 }
@@ -551,7 +625,7 @@ function camFrame() {
     r = smoothFit(cam.prev, r, camSmoothing);
     cam.prev = r;
     warnings = r.warnings;
-    editBase = pose = { profile: profile.id, root: r.root, muscles: r.muscles };
+    pose = { profile: profile.id, root: r.root, muscles: r.muscles };
     applyPose(model, pose.muscles, pose.root);
     if (source) applyVrmPose(source.vrm);
     if (camFace.checked) {
@@ -560,13 +634,14 @@ function camFrame() {
       look.pitch = r.look?.pitch ?? 0;
       setLookAt();
     }
+    editBase = snapshot();
   }
   // the text, sliders and warnings a few times a second
   if (now - cam.uiAt >= CAM_UI_MS) {
     const fps = (cam.frames * 1000) / (now - cam.uiAt);
     cam.uiAt = now;
     cam.frames = 0;
-    if (document.activeElement !== poseText) poseText.value = serializePoseText(pose, ctx());
+    if (document.activeElement !== poseText) refreshText();
     showDiagnostics(warnings.map((message) => ({ severity: "warning", message: `webcam: ${message}` })));
     for (const [name, set] of exprSetters) set(expressions.get(name) ?? 0);
     lookSetters[0]!.set(look.yaw);

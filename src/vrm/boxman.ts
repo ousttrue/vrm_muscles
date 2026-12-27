@@ -232,6 +232,18 @@ export function boxmanParams(p: Partial<BoxmanParams> = {}): BoxmanParams {
   };
 }
 
+/**
+ * The parameters as the `body` of a pose document (rounded to 0.1 mm). The widths and lengths that follow from the
+ * height and the heads are left out: boxmanParams fills them in again.
+ */
+export function boxmanBody(p: BoxmanParams): Partial<BoxmanParams> {
+  const round = (v: number) => Math.round(v * 1e4) / 1e4;
+  const body: Partial<BoxmanParams> = { height: round(p.height), heads: round(p.heads) };
+  const auto = boxmanParams(body);
+  for (const k of ["shoulderWidth", "hipWidth", "armLength", "legLength"] as const) if (Math.abs(p[k] - auto[k]) > 2e-4) body[k] = round(p[k]);
+  return body;
+}
+
 class BodyShape {
   readonly head: number;
   readonly bodyScale: number;
