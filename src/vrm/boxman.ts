@@ -341,14 +341,20 @@ export function halfWidth(bone: string, length: number): number {
   return Math.min(Math.max(length * 0.2, 0.007), 0.05);
 }
 
+/** Half width across (the box's side axis), where it is not that of the square section: toes are wide and flat. */
+const TOES_SIDE = 0.04;
+function halfSide(bone: string, half: number): number {
+  return bone.endsWith("Toes") ? Math.max(half, TOES_SIDE) : half;
+}
+
 /** Box from head to tail with gltf_editor's orientation (axes: side, third, along). */
-export function segmentBox(head: V3, tail: V3, half: number, mat: THREE.Material, geoms: THREE.BufferGeometry[]): THREE.Mesh {
+export function segmentBox(head: V3, tail: V3, half: number, mat: THREE.Material, geoms: THREE.BufferGeometry[], sideHalf = half): THREE.Mesh {
   const d = sub(tail, head);
   const along = norm(d);
   const up: V3 = Math.abs(along[1]) > 0.9 ? [0, 0, 1] : [0, 1, 0];
   const side = norm(cross(up, along));
   const third = cross(along, side);
-  const geom = new THREE.BoxGeometry(half * 2, half * 2, len(d));
+  const geom = new THREE.BoxGeometry(sideHalf * 2, half * 2, len(d));
   geoms.push(geom);
   const mesh = new THREE.Mesh(geom, mat);
   mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...side), new THREE.Vector3(...third), new THREE.Vector3(...along)));
@@ -581,6 +587,7 @@ export function createBoxman(profile: Profile, params: Partial<BoxmanParams> = {
 
     const side = bone.startsWith("left") ? "left" : bone.startsWith("right") ? "right" : "center";
     const half = halfWidth(bone, widthLength(bone)) * widthScale(bone);
+    const across = halfSide(bone, halfWidth(bone, widthLength(bone))) * widthScale(bone);
     // the box starts at the head ball's center and ends a gap before the tail ball
     const span = sub(tail, head);
     const length = len(span);
@@ -593,11 +600,11 @@ export function createBoxman(profile: Profile, params: Partial<BoxmanParams> = {
     }
     const unit = scale(span, 1 / length);
     // node-local coordinates (identity rotation): relative to the head
-    const box = tag(segmentBox(scale(unit, start), sub(span, scale(unit, end)), half, sideMat[side], geoms), bone);
+    const box = tag(segmentBox(scale(unit, start), sub(span, scale(unit, end)), half, sideMat[side], geoms, across), bone);
     node.add(box);
     boxes.set(bone, box);
 
-    addJoint(bone, node, parent ? nodes.get(parent)! : undefined, norm(span), half, balls.get(bone)!);
+    addJoint(bone, node, parent ? nodes.get(parent)! : undefined, norm(span), across, balls.get(bone)!);
   }
 
   // face (expressions) and eye bones (lookAt); the lids have the head's color
