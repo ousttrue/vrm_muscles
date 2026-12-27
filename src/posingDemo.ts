@@ -5,7 +5,7 @@ import { cutParts, mergePose, mirrorPose, parsePoseDocument, parsePoseText, seri
 import { applyPose, setTwistConstraint } from "./vrm/model";
 import { boneHeadPositions, boxmanBodyScale, boxmanParamsFromBody, createBoxman, halfWidth, type BoxmanModel } from "./vrm/boxman";
 import type { ExpressionPreset } from "./vrm/boxmanFace";
-import { buildIkRig, ikBones, solveFullBody, type BoneTransform, type IkRig, type IkState, type IkTarget } from "./ik/fullBody";
+import { bendDirection, buildIkRig, ikBones, solveFullBody, type BoneTransform, type IkPole, type IkRig, type IkState, type IkTarget } from "./ik/fullBody";
 import { addNormalized, curlMuscles, FINGERS, spreadMuscle, tipBone, type Finger, type Side } from "./ik/fingers";
 import { PointHandles, type PointDrag, type PointHandle } from "./gizmo/pointHandles";
 import { MuscleGizmo } from "./gizmo/muscleGizmo";
@@ -87,6 +87,10 @@ function showDiagnostics(list: readonly Diagnostic[]) {
   );
 }
 
+/** Pole targets kept where they are (world), by elbow / knee; the others follow the pose. */
+const poles = new Map<string, Vec3>();
+let ikRunning = false;
+
 /** The document as text. The root is always said, so that the text is the whole pose wherever it is dropped. */
 const toText = (p: FullPose) => serializePoseText({ ...p, root: p.root ?? {} }, ctx());
 
@@ -104,6 +108,7 @@ function setPose(next: FullPose, fromText = false, diagnostics: readonly Diagnos
     }
   }
   pose = next;
+  if (!ikRunning) for (const bone of poles.keys()) poles.set(bone, poleSeat(bone)); // posed otherwise: the poles follow
   applyPose(model, pose.muscles, pose.root);
   for (const name of model.expressionNames) model.setExpression(name, (pose.expressions?.preset as Partial<Record<ExpressionPreset, number>> | undefined)?.[name] ?? 0);
   model.setLookAt(pose.lookAt?.yaw ?? 0, pose.lookAt?.pitch ?? 0);
@@ -113,6 +118,21 @@ function setPose(next: FullPose, fromText = false, diagnostics: readonly Diagnos
   }
   showDiagnostics([...diagnostics, ...warnings]);
 }
+
+// --- pole targets: where the elbows and knees point ---
+const POLES = ["leftLowerArm", "rightLowerArm", "leftLowerLeg", "rightLowerLeg"];
+const POLE_ID = "pole:";
+/** From the elbow / knee (m, for a body of the usual height). */
+const POLE_DISTANCE = 0.3;
+/** Where a pole is when it only follows the pose. */
+function poleSeat(bone: string): Vec3 {
+  const s = ikState();
+  const d = bendDirection(rig, s, bone)!;
+  const p = ikBones(rig, s).get(bone)!.position;
+  const k = POLE_DISTANCE * bodyScale();
+  return [p[0] + d[0] * k, p[1] + d[1] * k, p[2] + d[2] * k];
+}
+const poleTargets = (except?: string): IkPole[] => [...poles].filter(([b]) => b !== except).map(([bone, position]) => ({ bone, position }));
 
 // --- undo ---
 const undoStack: FullPose[] = [];
@@ -172,7 +192,9 @@ const rootDoc = (position: Vec3, rotation: Quat): PoseRoot => ({ position, ...(M
 const ikState = (): IkState => ({ muscles: pose.muscles, ...rootOf(pose) });
 function setIk(s: IkState) {
   const moved = JSON.stringify(rootOf(pose)) !== JSON.stringify({ position: s.position, rotation: s.rotation });
+  ikRunning = true;
   setPose({ ...pose, muscles: { ...s.muscles }, ...(moved ? { root: rootDoc(s.position, s.rotation) } : {}) });
+  ikRunning = false;
 }
 
 let drag: { before: FullPose; start: IkState; bones: Map<string, BoneTransform>; fingers?: FingerDrag } | undefined;
@@ -193,7 +215,20 @@ const pinTargets = (except?: string): IkTarget[] =>
 /** The hips are where they are told to be; the pinned ends stay. */
 function moveHips(position: Vec3, rotation: Quat) {
   if (!drag) return;
-  setIk(solveFullBody(rig, { muscles: pose.muscles, position, rotation }, pinTargets(), { moveRoot: false, rest: { ...drag.start, position, rotation } }));
+  setIk(solveFullBody(rig, { muscles: pose.muscles, position, rotation }, pinTargets(), { moveRoot: false, rest: { ...drag.start, position, rotation }, poles: poleTargets() }));
+}
+
+const endOf = (bone: string) => (bone.endsWith("LowerArm") ? bone.replace("LowerArm", "Hand") : bone.endsWith("LowerLeg") ? bone.replace("LowerLeg", "Foot") : undefined);
+/** The limb turns to point at the pole, which stays where it is put; the hand / foot stays too. */
+function dragPole(bone: string, world: THREE.Vector3) {
+  if (!drag) return;
+  setPole(bone, [world.x, world.y, world.z]);
+  const end = endOf(bone)!;
+  const targets = pinTargets(end);
+  // a foot stays flat; a hand turns with the forearm (holding it would bend the trunk)
+  const { position, rotation } = drag.bones.get(end)!;
+  targets.push({ bone: end, position, ...(end.endsWith("Foot") ? { rotation } : {}), weight: PIN_WEIGHT });
+  setIk(solveFullBody(rig, ikState(), targets, { moveRoot: false, rest: drag.start, poles: poleTargets() }));
 }
 
 function dragBone(bone: string, world: THREE.Vector3) {
@@ -206,11 +241,12 @@ function dragBone(bone: string, world: THREE.Vector3) {
   const keepRotation = /Foot$|^head$/.test(bone);
   targets.push({ bone, position, ...(keepRotation ? { rotation: from.rotation } : {}), weight: 1 });
   // an elbow / a knee turns about the line to the end of its limb, which stays
-  const end = bone.endsWith("LowerArm") ? bone.replace("LowerArm", "Hand") : bone.endsWith("LowerLeg") ? bone.replace("LowerLeg", "Foot") : undefined;
+  const end = endOf(bone);
   if (end && !pins.has(end)) targets.push({ bone: end, ...drag.bones.get(end)!, weight: 3 });
   const footHeld = targets.some((t) => t.bone.endsWith("Foot") && t.bone !== bone);
   const hipsFree = mode === "full" && moveRoot.checked && footHeld && !end && !bone.endsWith("Foot");
-  setIk(solveFullBody(rig, ikState(), targets, { moveRoot: hipsFree, rest: drag.start }));
+  setIk(solveFullBody(rig, ikState(), targets, { moveRoot: hipsFree, rest: drag.start, poles: poleTargets(bone) }));
+  if (poles.has(bone)) poles.set(bone, poleSeat(bone)); // the joint itself is dragged: its pole follows
 }
 
 // --- hands: one handle per finger, and one for all ---
@@ -299,6 +335,14 @@ const boneHandle = (bone: string): PointHandle => ({
   shape: bone === "hips" ? "box" : "sphere",
   position: () => worldOf(bone),
 });
+const poleHandle = (bone: string): PointHandle => ({
+  id: POLE_ID + bone,
+  color: poles.has(bone) ? PIN_COLOR : colorOf(bone),
+  size: 13,
+  shape: "diamond",
+  position: () => new THREE.Vector3(...(poles.get(bone) ?? poleSeat(bone))),
+  lineFrom: () => worldOf(bone),
+});
 const handles = new PointHandles({
   camera,
   dom: viewport,
@@ -310,6 +354,7 @@ const handles = new PointHandles({
   },
   onDrag: (id, p) => {
     if (drag?.fingers) dragFingers(drag.fingers, p);
+    else if (id.startsWith(POLE_ID)) dragPole(id.slice(POLE_ID.length), p.world);
     else dragBone(id, p.world);
   },
   onEnd: (id, moved) => {
@@ -318,10 +363,17 @@ const handles = new PointHandles({
     if (moved || mode === "hand") return;
     if (id === "hips") gizmo.select(gizmo.selectedBone === "hips" ? undefined : "hips");
     else if (PINNABLE.includes(id)) setPin(id, !pins.has(id));
+    else if (id.startsWith(POLE_ID)) {
+      const bone = id.slice(POLE_ID.length);
+      setPole(bone, poles.has(bone) ? undefined : poleSeat(bone));
+    }
   },
   onHover: (id) => {
     if (id === undefined) showSelected();
-    else if (id === ALL) info.textContent = "指全体: 曲げる / 開く";
+    else if (id.startsWith(POLE_ID)) {
+      const bone = id.slice(POLE_ID.length);
+      info.textContent = `${PIN_LABEL[bone]}のポールターゲット（ドラッグで向きを変えて固定、クリックで${poles.has(bone) ? "固定を解除" : "固定"}）`;
+    } else if (id === ALL) info.textContent = "指全体: 曲げる / 開く";
     else if (mode === "hand") info.textContent = `${boneLabel(tipBone(side, id as Finger))}: この指を曲げる / 開く`;
     else info.textContent = `${boneLabel(id)}${id === "hips" ? "（クリックで移動・回転の gizmo）" : PINNABLE.includes(id) ? `（クリックで${pins.has(id) ? "固定を解除" : "固定"}）` : ""}`;
   },
@@ -333,18 +385,19 @@ function showHandles() {
       ...FINGERS.map((f): PointHandle => ({ id: f, color: SIDE_COLOR[side], size: 15, shape: "sphere", position: () => tipOf(side, f) })),
       { id: ALL, color: 0xffa040, size: 20, shape: "box", position: () => nodeOf(knuckle).parent!.localToWorld(nodeOf(knuckle).position.clone().add(new THREE.Vector3(0, 0.05 * bodyScale(), 0))) },
     ]);
-  } else handles.set((mode === "sit" ? FULL.filter((b) => b !== "hips") : FULL).map(boneHandle));
+  } else handles.set([...POLES.map(poleHandle), ...(mode === "sit" ? FULL.filter((b) => b !== "hips") : FULL).map(boneHandle)]);
 }
 
 // --- pins ---
 const pinBoxes = new Map<string, HTMLInputElement>();
-const PIN_LABEL: Readonly<Record<string, string>> = { leftHand: "左手", rightHand: "右手", leftFoot: "左足", rightFoot: "右足", head: "頭" };
-for (const bone of PINNABLE) {
+const PIN_LABEL: Readonly<Record<string, string>> = { leftHand: "左手", rightHand: "右手", leftFoot: "左足", rightFoot: "右足", head: "頭", leftLowerArm: "左ひじ", rightLowerArm: "右ひじ", leftLowerLeg: "左ひざ", rightLowerLeg: "右ひざ" };
+for (const bone of [...PINNABLE, ...POLES]) {
+  const isPole = POLES.includes(bone);
   const label = Object.assign(document.createElement("label"), { className: "twist-switch" });
   const box = Object.assign(document.createElement("input"), { type: "checkbox", checked: pins.has(bone) });
-  box.addEventListener("change", () => setPin(bone, box.checked));
+  box.addEventListener("change", () => (isPole ? setPole(bone, box.checked ? poleSeat(bone) : undefined) : setPin(bone, box.checked)));
   label.append(box, PIN_LABEL[bone]!);
-  $("pins").appendChild(label);
+  $(isPole ? "poles" : "pins").appendChild(label);
   pinBoxes.set(bone, box);
 }
 function setPin(bone: string, on: boolean) {
@@ -352,6 +405,14 @@ function setPin(bone: string, on: boolean) {
   else pins.delete(bone);
   pinBoxes.get(bone)!.checked = on;
   handles.setColor(bone, colorOf(bone));
+}
+
+/** Keep the pole at `position`; undefined: it follows the pose again. */
+function setPole(bone: string, position: Vec3 | undefined) {
+  if (position) poles.set(bone, position);
+  else poles.delete(bone);
+  pinBoxes.get(bone)!.checked = !!position;
+  handles.setColor(POLE_ID + bone, position ? PIN_COLOR : colorOf(bone));
 }
 
 // --- the other gizmos: single muscles, and the root ---
@@ -470,7 +531,7 @@ function setSeat(y: number) {
   const { position: p, rotation } = rootOf(pose);
   const position: Vec3 = [p[0], Math.round((seatY + hipsAboveSeat()) * 1e4) / 1e4, p[2]];
   const state: IkState = { muscles: pose.muscles, position, rotation };
-  setIk(solveFullBody(rig, state, feet, { moveRoot: false, rest: state }));
+  setIk(solveFullBody(rig, state, feet, { moveRoot: false, rest: state, poles: poleTargets() }));
   placeChair();
 }
 let seatBefore: FullPose | undefined;

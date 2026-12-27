@@ -4,7 +4,7 @@
 // all of them at once (and the hips), each kept within its limits. The result is a pose the notation
 // can write as it is; nothing is decomposed or lost.
 import { isInParts, parentOf } from "../muscles/hierarchy";
-import { add, cross, DEG2RAD, quatConjugate, quatFromAxisAngleRad, quatMul, quatNormalize, quatRotate, RAD2DEG, sub, type Quat, type Vec3 } from "../muscles/math";
+import { add, cross, DEG2RAD, dot, normalize, scale, quatConjugate, quatFromAxisAngleRad, quatMul, quatNormalize, quatRotate, RAD2DEG, sub, type Quat, type Vec3 } from "../muscles/math";
 import type { MuscleLimit, Profile } from "../muscles/profile";
 
 interface Joint {
@@ -41,6 +41,14 @@ export interface IkTarget {
   weight: number;
 }
 
+/** Pole target: the elbow / knee points at it, about the line from the shoulder / hip joint to the hand / foot. */
+export interface IkPole {
+  /** LowerArm / LowerLeg. */
+  bone: string;
+  /** World. */
+  position: Vec3;
+}
+
 export interface BoneTransform {
   position: Vec3;
   rotation: Quat;
@@ -63,6 +71,10 @@ const DAMPING = { start: 1e-3, min: 1e-5, max: 10 };
 const REST_PULL = 3e-5;
 /** Small: when the ankle is at its limit the heel lifts, the foot does not slide. */
 const ROTATION_WEIGHT = 0.004;
+/** Of a pole: per rad², against m² of the positions. More than what holds a pinned foot flat: a straight leg turns with it. */
+const POLE_WEIGHT = 0.1;
+/** A pole nearer than this (m) to the line of its limb says less and less about the direction. */
+const POLE_FADE = 0.05;
 const MAX_STEP_RAD = 0.4;
 /** A straight limb cannot shorten to first order: start it bent by this much. */
 const SEED_RAD = 8 * DEG2RAD;
@@ -162,6 +174,51 @@ const LIMBS = (["left", "right"] as const).flatMap((s) => [
   { root: `${s}UpperLeg`, mid: `${s}LowerLeg`, end: `${s}Foot` },
 ]);
 
+interface LimbIndex {
+  root: number;
+  mid: number;
+  end: number;
+  /** The muscle that bends the elbow / knee. */
+  flexion: number;
+}
+function limbIndex(rig: IkRig, mid: string): LimbIndex | undefined {
+  const l = LIMBS.find((x) => x.mid === mid);
+  if (!l) return undefined;
+  const at = (bone: string) => rig.joints.findIndex((j) => j.bone === bone);
+  const [root, m, end] = [at(l.root), at(l.mid), at(l.end)];
+  const flexion = rig.joints[m]?.muscles.find((x) => x.name.endsWith(".flexion"))?.index;
+  return root < 0 || end < 0 || flexion === undefined ? undefined : { root, mid: m, end, flexion };
+}
+
+/**
+ * Where the elbow / knee points: away from where bending takes the hand / foot, square to the line root - end. From the
+ * bending axis, not the joint's position, so that a straight limb has a direction too.
+ */
+function bendVector(root: Vec3, mid: Vec3, end: Vec3, hinge: Vec3): Vec3 {
+  const n = normalize(sub(end, root));
+  const d = cross(sub(end, mid), hinge);
+  return sub(d, scale(n, dot(n, d)));
+}
+/**
+ * Angle (rad) from the pole to where the joint points, about the line root - end. 0: it points at the pole.
+ * Levels off at 1: a pole out of reach does not pull the hand / foot away.
+ */
+function poleError(root: Vec3, mid: Vec3, end: Vec3, hinge: Vec3, pole: Vec3): number {
+  const n = normalize(sub(end, root));
+  const d = bendVector(root, mid, end, hinge);
+  const r = sub(pole, root);
+  const p = sub(r, scale(n, dot(n, r)));
+  const angle = Math.atan2(dot(n, cross(p, d)), dot(p, d));
+  return (angle / Math.hypot(1, angle)) * Math.min(1, Math.hypot(...p) / POLE_FADE);
+}
+/** World direction (unit) in which the elbow (LowerArm) / knee (LowerLeg) points. */
+export function bendDirection(rig: IkRig, s: IkState, mid: string): Vec3 | undefined {
+  const l = limbIndex(rig, mid);
+  if (!l) return undefined;
+  const { bones, axes } = forward(rig, angles(rig, s.muscles), s.position, s.rotation);
+  return normalize(bendVector(bones[l.root]!.position, bones[l.mid]!.position, bones[l.end]!.position, axes[l.flexion]!));
+}
+
 /** Bend the straight elbows / knees whose target is nearer than the limb is long. */
 function seedLimbs(rig: IkRig, th: number[], fk: Fk, targets: readonly IkTarget[]) {
   const at = (bone: string) => rig.joints.findIndex((j) => j.bone === bone);
@@ -181,6 +238,7 @@ export interface IkOptions {
   moveRoot: boolean;
   /** The pose to stay near: the one at the start of the drag. */
   rest: IkState;
+  poles?: readonly IkPole[];
   iterations?: number;
 }
 
@@ -199,6 +257,12 @@ export function solveFullBody(rig: IkRig, state: IkState, targets: readonly IkTa
     for (let i = jointOf.get(t.bone) ?? -1; i >= 0; i = rig.joints[i]!.parent) chain.push(i);
     return chain;
   });
+  const poles = (opt.poles ?? []).flatMap((p) => {
+    const limb = limbIndex(rig, p.bone);
+    return limb ? [{ ...p, limb }] : [];
+  });
+  const poleGap = (fk: Fk, { limb: l, position }: (typeof poles)[number]) =>
+    poleError(fk.bones[l.root]!.position, fk.bones[l.mid]!.position, fk.bones[l.end]!.position, fk.axes[l.flexion]!, position);
   seedLimbs(rig, th, forward(rig, th, position, rotation), targets);
 
   /** What the solve makes small: the targets' errors and the distance from the rest pose. */
@@ -210,6 +274,7 @@ export function solveFullBody(rig: IkRig, state: IkState, targets: readonly IkTa
       const sq = (v: Vec3) => v[0] ** 2 + v[1] ** 2 + v[2] ** 2;
       c += t.weight * (sq(sub(t.position, end.position)) + (t.rotation ? ROTATION_WEIGHT * sq(rotationError(end.rotation, t.rotation)) : 0));
     });
+    for (const p of poles) c += POLE_WEIGHT * poleGap(fk, p) ** 2;
     for (let i = 0; i < nm; i++) c += REST_PULL * rig.stiffness[i]! * (th[i]! - th0[i]!) ** 2;
     if (opt.moveRoot) rootRest(position, rotation).forEach((v, i) => (c += ROOT_PULL[i]! * v ** 2));
     return c;
@@ -260,6 +325,25 @@ export function solveFullBody(rig: IkRig, state: IkState, targets: readonly IkTa
         if (eRot) addRow(rot[d]!, eRot[d]!, t.weight * ROTATION_WEIGHT);
       }
     });
+    // A pole turns its own limb only (not the trunk or the hips): how its error changes with each muscle there
+    for (const p of poles) {
+      const { root, mid, end, flexion } = p.limb;
+      const [r, m, e] = [fk.bones[root]!.position, fk.bones[mid]!.position, fk.bones[end]!.position];
+      const hinge = fk.axes[flexion]!;
+      const now = poleGap(fk, p);
+      const row: Array<[number, number]> = [];
+      const H = 1e-5;
+      for (const ji of [root, mid]) {
+        for (const { index } of rig.joints[ji]!.muscles) {
+          const a = scale(fk.axes[index]!, H);
+          const turn = (x: Vec3) => add(x, cross(a, sub(x, fk.bones[ji]!.position)));
+          const next = ji === root ? poleError(r, turn(m), turn(e), add(hinge, cross(a, hinge)), p.position) : poleError(r, m, turn(e), hinge, p.position);
+          // half a turn away the sign flips: no slope there
+          row.push([index, Math.abs(next - now) < 0.1 ? (next - now) / H : 0]);
+        }
+      }
+      addRow(row, -now, POLE_WEIGHT);
+    }
     for (let i = 0; i < n; i++) {
       const s = i < nm ? rig.stiffness[i]! : ROOT_STIFFNESS[i - nm]!;
       const pull = i < nm ? REST_PULL * s : ROOT_PULL[i - nm]!;

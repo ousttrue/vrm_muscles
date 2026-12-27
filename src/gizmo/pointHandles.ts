@@ -9,9 +9,11 @@ export interface PointHandle {
   color: number;
   /** Diameter in px. */
   size: number;
-  shape: "sphere" | "box";
+  shape: "sphere" | "box" | "diamond";
   /** World position; undefined: not shown. */
   position: () => THREE.Vector3 | undefined;
+  /** A line is drawn from here to the handle. */
+  lineFrom?: () => THREE.Vector3;
 }
 
 export interface PointDrag {
@@ -36,8 +38,10 @@ export interface PointHandlesOptions {
 /** Points of constant screen size to drag. Create it before the other gizmos: it takes the pointer first. */
 export class PointHandles {
   private readonly group = new THREE.Group();
-  private handles: Array<PointHandle & { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }> = [];
-  private readonly shapes = { sphere: new THREE.SphereGeometry(0.5, 16, 12), box: new THREE.BoxGeometry(0.85, 0.85, 0.85) };
+  private handles: Array<
+    PointHandle & { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; line?: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial> }
+  > = [];
+  private readonly shapes = { sphere: new THREE.SphereGeometry(0.5, 16, 12), box: new THREE.BoxGeometry(0.85, 0.85, 0.85), diamond: new THREE.OctahedronGeometry(0.6) };
   private hover: string | undefined;
   private drag: { id: string; plane: THREE.Plane; grab: THREE.Vector3; start: THREE.Vector2; moved: boolean } | undefined;
 
@@ -50,14 +54,23 @@ export class PointHandles {
   }
 
   set(handles: readonly PointHandle[]): void {
-    for (const h of this.handles) h.mesh.material.dispose();
+    for (const h of this.handles) {
+      h.mesh.material.dispose();
+      h.line?.geometry.dispose();
+      h.line?.material.dispose();
+    }
     this.group.clear();
     this.setHover(undefined);
     this.handles = handles.map((h) => {
       const mesh = new THREE.Mesh(this.shapes[h.shape], new THREE.MeshBasicMaterial({ color: h.color, depthTest: false, transparent: true, opacity: 0.85 }));
       mesh.renderOrder = 1010;
       this.group.add(mesh);
-      return { ...h, mesh };
+      if (!h.lineFrom) return { ...h, mesh };
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([mesh.position, mesh.position]), new THREE.LineBasicMaterial({ color: h.color, depthTest: false, transparent: true, opacity: 0.6 }));
+      line.renderOrder = 1009;
+      line.frustumCulled = false;
+      this.group.add(line);
+      return { ...h, mesh, line };
     });
     this.update();
   }
@@ -72,11 +85,16 @@ export class PointHandles {
     for (const h of this.handles) {
       const p = h.position();
       h.mesh.visible = !!p;
+      if (h.line) h.line.visible = !!p;
       if (!p) continue;
       const wpp = (2 * p.distanceTo(cam.position) * Math.tan((cam.fov * DEG2RAD) / 2)) / Math.max(1, this.opt.dom.clientHeight);
       h.mesh.position.copy(p);
       h.mesh.scale.setScalar(h.size * wpp);
       h.mesh.material.color.set((this.drag?.id ?? this.hover) === h.id ? 0xffffff : h.color);
+      if (h.line) {
+        h.line.geometry.setFromPoints([h.lineFrom!(), p]);
+        h.line.material.color.copy(h.mesh.material.color);
+      }
     }
   }
 

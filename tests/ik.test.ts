@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
-import { defaultProfile as P, lowerarmTwistProfile, quatApproxEqual, sub, type Vec3 } from "../src/muscles";
-import { buildIkRig, ikBones, solveFullBody, type IkState, type IkTarget } from "../src/ik/fullBody";
+import { defaultProfile as P, lowerarmTwistProfile, quatApproxEqual, RAD2DEG, sub, type Vec3 } from "../src/muscles";
+import { bendDirection, buildIkRig, ikBones, solveFullBody, type IkState, type IkTarget } from "../src/ik/fullBody";
 import { boneHeadPositions, createBoxman } from "../src/vrm/boxman";
 import { applyPose, setTwistConstraint } from "../src/vrm/model";
 
@@ -57,6 +57,62 @@ describe("full-body IK", () => {
     expect(dist(ikBones(r, next).get("leftHand")!.position, hand.position)).toBeLessThan(0.01);
     expect(next.muscles["leftLowerArmTwist.twist"]).toBeDefined();
     m.dispose();
+  });
+
+  /** Degrees between where the joint points and the pole, about the line of the limb. */
+  const poleOff = (s: IkState, mid: string, pole: Vec3) => {
+    const v = (a: Vec3) => new THREE.Vector3(...a);
+    const root = v(at(s, mid.replace("Lower", "Upper")).position);
+    const n = v(at(s, mid.replace("LowerArm", "Hand").replace("LowerLeg", "Foot")).position).sub(root).normalize();
+    return v(bendDirection(rig, s, mid)!).angleTo(v(pole).sub(root).projectOnPlane(n)) * RAD2DEG;
+  };
+
+  it("elbows point back and knees forward, straight or bent", () => {
+    for (const side of ["left", "right"]) {
+      for (const deg of [0, 60]) {
+        const s: IkState = { ...tpose, muscles: { [`${side}LowerArm.flexion`]: deg, [`${side}LowerLeg.flexion`]: deg } };
+        expect(bendDirection(rig, s, `${side}LowerArm`)![2]).toBeLessThan(-0.8);
+        expect(bendDirection(rig, s, `${side}LowerLeg`)![2]).toBeGreaterThan(0.8);
+      }
+    }
+  });
+
+  it("a pole turns the elbow / knee toward it; the hand / foot and the trunk stay", () => {
+    const s: IkState = { ...tpose, muscles: { "leftUpperArm.abduction": -40, "leftUpperArm.flexion": 40, "leftLowerArm.flexion": 80, "leftUpperLeg.flexion": 60, "leftLowerLeg.flexion": 80 } };
+    for (const [mid, end, move] of [["leftLowerArm", "leftHand", [0.15, -0.3, -0.1]], ["leftLowerLeg", "leftFoot", [0.25, 0.1, 0.3]]] as const) {
+      const p = at(s, mid).position;
+      const pole: Vec3 = [p[0] + move[0], p[1] + move[1], p[2] + move[2]];
+      expect(poleOff(s, mid, pole), mid).toBeGreaterThan(10);
+      const { rotation: _, ...handOnly } = hold(s, end);
+      const r = solveFullBody(rig, s, [end === "leftHand" ? handOnly : hold(s, end)], { moveRoot: false, rest: s, poles: [{ bone: mid, position: pole }] });
+      expect(poleOff(r, mid, pole), mid).toBeLessThan(2);
+      expect(dist(at(r, end).position, at(s, end).position), mid).toBeLessThan(0.005);
+      expect(dist(at(r, "head").position, at(s, "head").position), mid).toBeLessThan(0.005);
+      inRange(r);
+    }
+  });
+
+  it("a pole works on a straight leg, and holds while the hand is dragged", () => {
+    const pole: Vec3 = [0.5, 0.5, 0.5];
+    const leg = solveFullBody(rig, tpose, [hold(tpose, "leftFoot")], { moveRoot: false, rest: tpose, poles: [{ bone: "leftLowerLeg", position: pole }] });
+    expect(poleOff(leg, "leftLowerLeg", pole)).toBeLessThan(6); // the foot, held flat, gives way
+    expect(dist(at(leg, "leftFoot").position, at(tpose, "leftFoot").position)).toBeLessThan(0.005);
+
+    const s: IkState = { ...tpose, muscles: { "leftUpperArm.abduction": -40, "leftUpperArm.flexion": 40, "leftLowerArm.flexion": 80 } };
+    const e = at(s, "leftLowerArm").position, d = bendDirection(rig, s, "leftLowerArm")!, h = at(s, "leftHand").position;
+    const elbow: Vec3 = [e[0] + d[0] * 0.3, e[1] + d[1] * 0.3, e[2] + d[2] * 0.3];
+    const to: Vec3 = [h[0] - 0.05, h[1] + 0.15, h[2] + 0.05];
+    const r = solveFullBody(rig, s, [{ bone: "leftHand", position: to, weight: 1 }], { moveRoot: false, rest: s, poles: [{ bone: "leftLowerArm", position: elbow }] });
+    expect(dist(at(r, "leftHand").position, to)).toBeLessThan(0.01);
+    expect(poleOff(r, "leftLowerArm", elbow)).toBeLessThan(3);
+    inRange(r);
+  });
+
+  it("a pole out of reach stops at the limits", () => {
+    const s: IkState = { ...tpose, muscles: { "leftUpperLeg.flexion": 60, "leftLowerLeg.flexion": 80 } };
+    const r = solveFullBody(rig, s, [hold(s, "leftFoot")], { moveRoot: false, rest: s, poles: [{ bone: "leftLowerLeg", position: [0.1, 0.5, -2] }] });
+    inRange(r);
+    expect(dist(at(r, "leftFoot").position, at(s, "leftFoot").position)).toBeLessThan(0.03);
   });
 
   it("lowering the hips with the feet held bends the knees forward, the same on both sides", () => {
