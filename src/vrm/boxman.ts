@@ -212,6 +212,38 @@ export interface BoxmanParams {
   legLength: number;
 }
 
+/** The ranges the demos keep the parameters in. */
+export const BOXMAN_RANGES: Readonly<Record<keyof BoxmanParams, readonly [min: number, max: number]>> = {
+  height: [0.5, 2.5],
+  heads: [2, 9],
+  shoulderWidth: [0.1, 0.8],
+  hipWidth: [0.05, 0.5],
+  armLength: [0.1, 1.2],
+  legLength: [0.1, 1.5],
+};
+
+/** Keep the parameters within the ranges (in place). Returns the ones changed. */
+export function clampBoxmanParams(p: Partial<BoxmanParams>): Array<keyof BoxmanParams> {
+  return (Object.keys(BOXMAN_RANGES) as Array<keyof BoxmanParams>).filter((key) => {
+    const v = p[key];
+    if (v === undefined) return false;
+    const [min, max] = BOXMAN_RANGES[key];
+    p[key] = Math.min(max, Math.max(min, v));
+    return p[key] !== v;
+  });
+}
+
+/**
+ * Parameters from the `body` of a pose document: first the written values are clamped, then what follows from
+ * them is filled in. Also returns the parameters that were clamped.
+ */
+export function boxmanParamsFromBody(body: Partial<BoxmanParams>): { params: BoxmanParams; clamped: Array<keyof BoxmanParams> } {
+  const written = { ...body };
+  const clamped = clampBoxmanParams(written);
+  const params = boxmanParams(written);
+  return { params, clamped: [...clamped, ...clampBoxmanParams(params)] };
+}
+
 /** Body scale: (height − head) / 1.50. */
 export function boxmanBodyScale(height: number, heads: number): number {
   return (height - height / Math.max(heads, 1)) / BASE_HEAD_Y;
@@ -230,6 +262,18 @@ export function boxmanParams(p: Partial<BoxmanParams> = {}): BoxmanParams {
     armLength: p.armLength ?? BASE_ARM_LENGTH * k,
     legLength: p.legLength ?? BASE_LEG_LENGTH * k,
   };
+}
+
+/**
+ * The parameters as the `body` of a pose document (rounded to 0.1 mm). The widths and lengths that follow from the
+ * height and the heads are left out: boxmanParams fills them in again.
+ */
+export function boxmanBody(p: BoxmanParams): Partial<BoxmanParams> {
+  const round = (v: number) => Math.round(v * 1e4) / 1e4;
+  const body: Partial<BoxmanParams> = { height: round(p.height), heads: round(p.heads) };
+  const auto = boxmanParams(body);
+  for (const k of ["shoulderWidth", "hipWidth", "armLength", "legLength"] as const) if (Math.abs(p[k] - auto[k]) > 2e-4) body[k] = round(p[k]);
+  return body;
 }
 
 class BodyShape {
@@ -412,6 +456,17 @@ export interface BoxmanModel extends LoadedModel {
   setLookAt(yawDeg: number, pitchDeg: number): void;
   /** The face by ARKit's blendshapes instead of the expressions and lookAt (faceanchor/README.md §2); undefined: back. */
   setFaceAnchor(weights: FaceAnchorWeights | undefined): void;
+}
+
+/** T-Pose world position of the bone heads. For a box man as created: before a pose is applied. */
+export function boneHeadPositions(man: BoxmanModel): Map<string, V3> {
+  man.scene.updateMatrixWorld(true);
+  const out = new Map<string, V3>();
+  for (const bone of ["hips", ...man.effective.profile.bones.map((b) => b.bone)]) {
+    const node = man.getBoneNode(bone);
+    if (node) out.set(bone, node.getWorldPosition(new THREE.Vector3()).toArray());
+  }
+  return out;
 }
 
 /** Build the box man from the parameters, or from a skeleton (`from`, e.g. a VRM's; the parameters are then ignored). */

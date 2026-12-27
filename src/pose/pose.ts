@@ -1,9 +1,12 @@
 import { defaultProfile, type MuscleLimit, type Profile } from "../muscles/profile";
 import { clampDeg } from "../muscles/range";
+import type { PosePart } from "../muscles/hierarchy";
 import type { Quat, Vec3 } from "../muscles/math";
 
 export const POSE_FORMAT = "synkai.humanoidPose";
-export const POSE_VERSION = "0.1";
+export const POSE_VERSION = "0.2";
+/** JSON Schema of the JSON notation (synkai.default/0.1), generated into public/schema/ by `npm run schema`. */
+export const POSE_SCHEMA_URL = "https://ousttrue.github.io/vrm_muscles/schema/pose-0.2.schema.json";
 
 export interface PoseRoot {
   /** hips world position (m). Omitted: the model's rest hips position. */
@@ -12,10 +15,41 @@ export interface PoseRoot {
   rotation?: Quat;
 }
 
+/** Expression weights (0-1). Expressions not written are 0. */
+export interface PoseExpressions {
+  preset?: Record<string, number>;
+  custom?: Record<string, number>;
+}
+
+/** T-Pose body shape: the box man's parameters (boxman/README.md §2). */
+export interface PoseBody {
+  height?: number;
+  heads?: number;
+  shoulderWidth?: number;
+  hipWidth?: number;
+  armLength?: number;
+  legLength?: number;
+}
+
+/**
+ * A pose document. A section left out means "leave it as it is" (notation 0.2). The parsers turn 0.1 documents,
+ * where a missing root / muscles is the default, into `root: {}` / `muscles: {}`.
+ */
 export interface Pose {
   profile: string;
+  /** A partial pose: the muscles cover only these parts. Omitted: the whole body. */
+  parts?: PosePart[];
   root?: PoseRoot;
-  /** Muscle name -> degrees. Missing muscles are 0°. */
+  /** Muscle name -> degrees. Missing muscles (of the parts) are 0°. */
+  muscles?: Record<string, number>;
+  expressions?: PoseExpressions;
+  /** Gaze relative to the head, degrees. yaw > 0: the model's left, pitch > 0: up. */
+  lookAt?: { yaw: number; pitch: number };
+  body?: PoseBody;
+}
+
+/** The pose of a whole model: muscles are always there, and cover the whole body. */
+export interface FullPose extends Omit<Pose, "parts"> {
   muscles: Record<string, number>;
 }
 

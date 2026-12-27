@@ -1,4 +1,5 @@
 import { quatConjugate, quatMirrorX, quatMul, quatNormalize, quatPow, type Quat, type Vec3 } from "../muscles/math";
+import { mirrorMuscles } from "../muscles/mirror";
 import type { Profile } from "../muscles/profile";
 import type { ExpressionPreset } from "../vrm/boxmanFace";
 import type { FitResult } from "./fit";
@@ -7,8 +8,6 @@ import type { FitResult } from "./fit";
  * Webcam (boxman/README.md §7.4): mirror and smooth the per-frame fits. Pure math, no three.js.
  */
 
-/** Midline muscles whose positive direction is "to the model's left": negated in the mirror. */
-const MIDLINE_SIDEWAYS = /^(spine|chest|upperChest|neck|head)\.(lateral|rotation)$/;
 const SWAP: Partial<Record<ExpressionPreset, ExpressionPreset>> = {
   blinkLeft: "blinkRight",
   blinkRight: "blinkLeft",
@@ -16,30 +15,18 @@ const SWAP: Partial<Record<ExpressionPreset, ExpressionPreset>> = {
   lookRight: "lookLeft",
 };
 
-/** The mirror name of a muscle (left <-> right; midline muscles keep their name). */
-export function mirrorMuscleName(name: string): string {
-  if (name.startsWith("left")) return "right" + name.slice(4);
-  if (name.startsWith("right")) return "left" + name.slice(5);
-  return name;
-}
-
 /**
  * The mirror pose (as in a mirror: the person's right hand moves the model's left hand). Same values on the
  * other side (the spec's left/right rule), midline lateral / rotation negated, the root reflected through the
  * YZ plane, blinks swapped and the lookAt's yaw negated. Muscles the profile lacks are dropped.
  */
 export function mirrorFit(r: FitResult, profile: Profile): FitResult {
-  const muscles: Record<string, number> = {};
-  for (const [name, v] of Object.entries(r.muscles)) {
-    const m = mirrorMuscleName(name);
-    if (profile.muscleMap.has(m)) muscles[m] = MIDLINE_SIDEWAYS.test(m) ? 0 - v : v;
-  }
   const expressions: Partial<Record<ExpressionPreset, number>> = {};
   for (const [k, v] of Object.entries(r.expressions) as Array<[ExpressionPreset, number]>) expressions[SWAP[k] ?? k] = v;
   const p = r.root.position;
   return {
     ...r,
-    muscles,
+    muscles: mirrorMuscles(r.muscles, profile),
     root: { position: [0 - p[0], p[1], p[2]], rotation: quatMirrorX(r.root.rotation) },
     expressions,
     ...(r.look ? { look: { yaw: 0 - r.look.yaw, pitch: r.look.pitch } } : {}),

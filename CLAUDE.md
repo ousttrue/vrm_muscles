@@ -22,6 +22,7 @@ GitHub Pages に静的サイトとしてホストする（サーバー処理な�
 - 仕様にない挙動を足したくなったら、勝手に実装せず「仕様の未決事項」として提案する。
 - 例外: `lowerarm_twist.html` は仕様外の実験ページ（`lowerarm_twist/README.md`）。プロファイル
   `src/profile/synkai.lowerarm_twist-0.1.json`（default の lowerArm.twist を新ボーン `{side}LowerArmTwist` へ移したもの）を使う。
+  `posing.html`（ポーズ付けの実験）の体もこのプロファイルで、VRMC_node_constraint をつねに有効にする。
   標準版（`index.html`、synkai.default/0.1）の挙動は変えない。VRM 向けの出力ではひねりを Hand に畳み込む（`src/muscles/twist.ts`）。
 - 例外: `thumb3dof.html` も仕様外の実験ページ（`tpose_muscle/thumb.md`）。プロファイル
   `src/profile/synkai.thumb3dof-0.1.json`（default の {side}ThumbMetacarpal に twist を 3 つ目＝最内として足したもの、計 91）を使う。
@@ -97,9 +98,13 @@ GitHub Pages に静的サイトとしてホストする（サーバー処理な�
 ### ポーズ表記
 JSON:
 ```json
-{ "format": "synkai.humanoidPose", "version": "0.1", "profile": "synkai.default/0.1",
+{ "$schema": "https://ousttrue.github.io/vrm_muscles/schema/pose-0.2.schema.json",
+  "format": "synkai.humanoidPose", "version": "0.2", "profile": "synkai.default/0.1",
+  "body": { "height": 1.58, "heads": 6 },
   "root": { "position": [0, 0.92, 0], "rotation": [0, 0, 0, 1] },
-  "muscles": { "leftUpperArm.abduction": -70 } }
+  "muscles": { "leftUpperArm.abduction": -70 },
+  "expressions": { "preset": { "happy": 0.6 }, "custom": { "BrowDownLeft": 0.3 } },
+  "lookAt": { "yaw": 15, "pitch": -5 } }
 ```
 軽量テキスト:
 ```
@@ -107,8 +112,14 @@ JSON:
 root pos=0,0.92,0
 leftUpperArm abduction=-70
 both.UpperArm abduction=-70
+expression happy=0.6 custom.BrowDownLeft=0.3
+lookAt yaw=15 pitch=-5
 # コメント
 ```
+- 書かないセクションは「変更しない」。0.1 の文書だけは、省略した root / muscles が既定値（レスト・T-Pose）。
+- `"parts": ["legs"]`（テキストは `@parts legs`）で部分ポーズ。部位は legs / leftHand / rightHand（手は指だけ、手首は含まない）。
+  合成は部分木の上書き: 部位の中の書かれていないマッスルは 0°、部位の外は変えない。
+- JSON Schema は `npm run schema` でプロファイルから生成する（`public/schema/`）。手で編集しない。
 - 書かれていないマッスルは 0°。`@profile` は省略可。`both.` は left/right の両方に同じ値を入れる。
 - パーサーは不明なボーン名・マッスル名・構文エラーを行番号付きで報告し、他の行は読み込む。
 - 出力時は 0° のマッスルを省き、ボーン順はプロファイル順で安定させる（差分が読みやすいように）。
@@ -154,6 +165,8 @@ both.UpperArm abduction=-70
 │  └─ README.md                    # 前腕ねじりボーンの提案（ドキュメントのみ）
 ├─ boxman/
 │  └─ README.md                    # box マン（プレースホルダー人形）の仕様
+├─ posing/
+│  └─ README.md                    # ポーズ付けのリグ（全身の IK・座り・手）の説明（実験）
 ├─ faceanchor/
 │  └─ README.md                    # face anchor（ARKit の 52 個）の box マンの顔と、VRM への変換例（実験）
 ├─ docs/
@@ -161,7 +174,9 @@ both.UpperArm abduction=-70
 ├─ src/
 │  ├─ profile/synkai.default-0.1.json
 │  ├─ muscles/      # 純粋な数学: 合成・左右導出・正規化・クランプ・逆変換（three.js に依存しない）
+│  ├─ ik/           # ポーズ付けの IK（未知数はマッスルの角度そのもの。three.js に依存しない）
 │  ├─ pose/         # JSON / 軽量テキストのパース・シリアライズ
+│  ├─ schema/       # ポーズ JSON の JSON Schema の生成
 │  ├─ vrm/          # VRM 読み込み、正規化ボーンへの適用、拡張の読み取り
 │  ├─ faceAnchor/   # ARKit の blendshape の名前と、VRM の expression・lookAt への変換（three.js に依存しない）
 │  ├─ gizmo/        # 回転リングの描画とドラッグ
@@ -208,6 +223,7 @@ npm run dev       # 開発サーバー
 npm run build     # 本番ビルド（dist/）
 npm run preview   # ビルド結果の確認
 npm test          # Vitest
+npm run schema    # ポーズの JSON Schema を public/schema/ に生成
 npm run typecheck # tsc --noEmit
 ```
 

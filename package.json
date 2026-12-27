@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "schema": "vitest run tests/poseSchema.test.ts -u",
     "models": "node scripts/fetch-models.mjs"
   },
   "dependencies": {

@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { defaultProfile as P, quatApproxEqual, quatFromMat3, mat3FromQuat, quatPow, quatMul, quatFromTo, quatRotate, type Quat, type Vec3 } from "../src/muscles";
 import { createBoxman, type BoxmanModel, type BoxmanParams } from "../src/vrm/boxman";
 import { applyPose } from "../src/vrm/model";
-import { mirrorFit, mirrorMuscleName, smoothFit } from "../src/imagePose/stream";
+import { mirrorFit, smoothFit } from "../src/imagePose/stream";
+import { mirrorMuscleName } from "../src/muscles/mirror";
 import { assignHands, estimateShape, faceExpressions, fitPose, frameRotation, toSpec, type Detection, type Pt2 } from "../src/imagePose/fit";
 
 const V = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];

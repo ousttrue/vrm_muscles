@@ -4,12 +4,15 @@ import { defaultProfile, LOWERARM_TWIST_PROFILE_ID, lowerarmTwistProfile, THUMB3
 import { twistBones } from "./muscles/twist";
 import {
   defaultContext,
+  mergePose,
   parseMusclesObject,
-  parsePoseJson,
+  parsePoseDocument,
   parsePoseText,
   serializePoseJson,
   serializePoseText,
+  unusedSections,
   type Diagnostic,
+  type FullPose,
   type Pose,
   type PoseContext,
 } from "./pose";
@@ -21,6 +24,7 @@ import { RootGizmo, type RootState } from "./gizmo/rootGizmo";
 import { MuscleSliders } from "./ui/muscleSliders";
 import { PRESETS } from "./ui/presets";
 import { boneLabel } from "./ui/ja";
+import { acceptFile, isPoseFile } from "./ui/poseFile";
 import type { Quat, Vec3 } from "./muscles/math";
 
 // The page picks the profile: index.html = synkai.default/0.1, lowerarm_twist.html = the lowerarm_twist experiment,
@@ -71,7 +75,9 @@ resize();
 
 // --- state: a single Pose; every view is derived from it ---
 let model: LoadedModel | undefined;
-let pose: Pose = { profile: profile.id, muscles: {} };
+let pose: FullPose = { profile: profile.id, muscles: {} };
+/** What an edited text / JSON is laid over: the pose before the edit, so that each keystroke starts from it. */
+let editBase = pose;
 let activeTab: "text" | "json" = "text";
 
 function context(): PoseContext {
@@ -81,14 +87,21 @@ function context(): PoseContext {
 type Source = "text" | "json" | "gizmo" | "slider" | "load";
 
 /** Replace the pose and refresh every view except the one the change came from. */
-function setPose(next: Pose, source: Source, diagnostics: readonly Diagnostic[] = []) {
+function setPose(next: FullPose, source: Source, diagnostics: readonly Diagnostic[] = []) {
   pose = next;
+  if (source !== "text" && source !== "json") editBase = pose;
   const ctx = context();
   if (source !== "text") poseText.value = serializePoseText(pose, ctx);
   if (source !== "json") poseJson.value = serializePoseJson(pose, ctx);
   sliders.setValues(pose.muscles);
   showDiagnostics([...(model?.diagnostics ?? []), ...diagnostics]);
   if (model) applyPose(model, pose.muscles, pose.root);
+}
+
+/** Lay a parsed document over `base`. The sections this demo has no view for are reported and dropped. */
+function setParsed(base: FullPose, r: { pose: Pose; diagnostics: readonly Diagnostic[] }, source: Source) {
+  const { expressions, lookAt, body, ...shown } = r.pose;
+  setPose(mergePose(base, shown), source, [...r.diagnostics, ...unusedSections(r.pose, "テキスト・JSON から読みましたが、このデモではまだ反映しません")]);
 }
 
 function setMuscle(name: string, deg: number, source: Source) {
@@ -111,17 +124,19 @@ function showDiagnostics(list: readonly Diagnostic[]) {
 
 // --- editors (text / JSON, synced both ways) ---
 poseText.addEventListener("input", () => {
-  const r = parsePoseText(poseText.value, context());
-  setPose(r.pose, "text", r.diagnostics);
+  setParsed(editBase, parsePoseDocument(poseText.value, context()), "text");
 });
 poseJson.addEventListener("input", () => {
-  const r = parsePoseJson(poseJson.value, context());
-  setPose(r.pose, "json", r.diagnostics);
+  setParsed(editBase, parsePoseDocument(poseJson.value, context()), "json");
 });
 // Re-format the edited view when it loses focus, so it shows the clamped / normalized result.
-poseText.addEventListener("blur", () => (poseText.value = serializePoseText(pose, context())));
+poseText.addEventListener("blur", () => {
+  editBase = pose;
+  poseText.value = serializePoseText(pose, context());
+});
 poseJson.addEventListener("blur", () => {
-  const hasError = parsePoseJson(poseJson.value, context()).diagnostics.some((d) => d.severity === "error");
+  editBase = pose;
+  const hasError = parsePoseDocument(poseJson.value, context()).diagnostics.some((d) => d.severity === "error");
   if (!hasError) poseJson.value = serializePoseJson(pose, context());
 });
 
@@ -147,10 +162,12 @@ $("paste").addEventListener("click", async () => {
     showDiagnostics([{ severity: "error", message: "クリップボードを読めませんでした（ブラウザの許可を確認してください）" }]);
     return;
   }
-  const isJson = text.trimStart().startsWith("{");
-  const r = isJson ? parsePoseJson(text, context()) : parsePoseText(text, context());
-  setPose(r.pose, "load", r.diagnostics);
+  setParsed(pose, parsePoseDocument(text, context()), "load");
 });
+
+/** A pose file (text or JSON) dropped on the view or on the text boxes. */
+const usePoseFile = async (file: File) => setParsed(pose, parsePoseDocument(await file.text(), context()), "load");
+for (const box of [poseText, poseJson]) acceptFile(box, (file) => void usePoseFile(file));
 
 $("vrma").addEventListener("click", () => {
   if (!model) return;
@@ -168,27 +185,30 @@ $("reset-root").addEventListener("click", () => {
 
 // --- presets ---
 const presetBox = $("presets");
+const partialPresetBox = $("partial-presets");
 function buildPresets() {
   presetBox.replaceChildren();
-  const add = (name: string, apply: () => void) => {
+  partialPresetBox.replaceChildren();
+  const add = (name: string, apply: () => void, box = presetBox) => {
     const b = document.createElement("button");
     b.type = "button";
     b.textContent = name;
     b.addEventListener("click", apply);
-    presetBox.appendChild(b);
+    box.appendChild(b);
   };
-  const keepRoot = (p: Pose): Pose => (pose.root ? { ...p, root: pose.root } : p);
+  const withRoot = (muscles: Record<string, number>): FullPose => ({ profile: profile.id, muscles, ...(pose.root ? { root: pose.root } : {}) });
   for (const p of PRESETS) {
     add(p.name, () => {
       const r = parsePoseText(p.text, context());
-      setPose(keepRoot(r.pose), "load", r.diagnostics);
-    });
+      const { root, ...rest } = r.pose; // presets keep the current root
+      setPose(mergePose(pose, rest), "load", r.diagnostics);
+    }, p.partial ? partialPresetBox : presetBox);
   }
   for (const p of model?.extension.poses ?? []) {
     add(`${p.name}（モデル）`, () => {
       const diag: Diagnostic[] = [];
       const muscles = parseMusclesObject(p.muscles, context(), diag);
-      setPose(keepRoot({ profile: profile.id, muscles }), "load", diag);
+      setPose(withRoot(muscles), "load", diag);
     });
   }
 }
@@ -247,6 +267,7 @@ viewport.addEventListener("drop", async (e) => {
   viewport.classList.remove("dragover");
   const file = e.dataTransfer?.files[0];
   if (!file) return;
+  if (isPoseFile(file)) return void usePoseFile(file);
   // A .vrma sets the pose to its first frame; anything else is loaded as a VRM.
   const buf = await file.arrayBuffer();
   if (isVrma(buf)) {

@@ -11,7 +11,7 @@ SYNKAI\_tpose\_muscles は、VRM 1.0 ヒューマノイドのポーズを「ボ�
 - **軸と合成順序はプロファイルで固定**：軸の向き・符号・gimbal 順序はプロファイル（既定は `synkai.default/0.1`）で決まり、モデルごとに変えられるのは可動域だけです。
 - **名前は解剖学の語彙**：`leftUpperArm.abduction` のように「VRM ボーン名.運動名」とし、LLM や人間が読み書きしやすくします。
 - **左右は鏡像**：左右の同名マッスルに同じ値を入れると、YZ 平面について鏡像の姿勢になります。
-- **対象外**：目（VRMC\_vrm の lookAt が扱う）、顎（jaw。口の開閉は expression が扱う）、表情（expression）、hips の自由回転・位置（root として別に持つ）。
+- **マッスルの対象外**：目（VRMC\_vrm の lookAt が扱う）、顎（jaw。口の開閉は expression が扱う）、表情（expression）、hips の自由回転・位置（root として別に持つ）。ポーズ表記では、視線と表情もマッスルと並べて書けます。
 
 本拡張は Unity Mecanim の Humanoid Muscle に着想を得ていますが、マッスル名・軸・可動域は独自に定義しています。依存拡張は VRMC\_vrm（1.0）です。
 
@@ -145,28 +145,96 @@ q_b = Q(a_1, \theta_1) \, Q(a_2, \theta_2) \, Q(a_3, \theta_3), \qquad Q(a, \the
 
 ## ポーズ表記
 
-ポーズは「root + マッスル値（度）」で表し、JSON と軽量テキストの2つの書き方を持ちます。どちらも書かれていないマッスルは 0°（T-Pose）です。
+ポーズの文書は、次のセクションからなります。JSON と軽量テキストの2つの書き方を持ちます。版は 0.2 です（glTF 拡張の specVersion とは別の番号）。
+
+| セクション | 内容 |
+| --- | --- |
+| root | hips のワールド位置・回転 |
+| muscles | マッスル値（度）。`parts` があれば、その部位だけ |
+| expressions | VRM の expression の重み（0〜1） |
+| lookAt | 視線の向き（度） |
+| body | T-Pose の体形 |
+
+- すべて任意です。**書かないセクションは「変更しない」** を意味します。
+- 書いたセクションの中で書かれていない値は既定値です（マッスルは 0°、expression は 0、lookAt の yaw / pitch は 0°）。`"muscles": {}` は T-Pose です。
+- マッスルの定義は体の回転だけのままです。expressions・lookAt・body は、同じ文書に並べて書けるようにしたものです。
 
 ### JSON
 
 ```json
 {
+  "$schema": "https://ousttrue.github.io/vrm_muscles/schema/pose-0.2.schema.json",
   "format": "synkai.humanoidPose",
-  "version": "0.1",
+  "version": "0.2",
   "profile": "synkai.default/0.1",
+  "body": { "height": 1.58, "heads": 6.0 },
   "root": { "position": [0, 0.92, 0], "rotation": [0, 0, 0, 1] },
   "muscles": {
     "leftUpperArm.abduction": -70,
     "rightUpperArm.abduction": -70,
     "leftLowerArm.flexion": 30,
     "head.rotation": 15
+  },
+  "expressions": { "preset": { "happy": 0.6 }, "custom": { "BrowDownLeft": 0.3 } },
+  "lookAt": { "yaw": 15, "pitch": -5 }
+}
+```
+
+- `format` と `version` は必須、`profile` は省略すると既定プロファイルです。
+- `$schema` は任意です。JSON Schema に対応したエディタ（VS Code など）で、名前の補完と、名前・型・範囲の検証が効きます。schema は `synkai.default/0.1` 用で、範囲は既定の可動域です。モデルごとの limits / disabled と、モデルが持つ custom expression の名前は検証できません。
+- glTF 拡張内の `poses[].muscles` は、この muscles と同じ形です。
+- Synkai のシーン同期では、この JSON をそのまま差分として送れます。
+
+### root
+
+- hips のワールド位置 `position`（m）と回転 `rotation`（クォータニオン xyzw）です。`position` の省略時はモデルのレストポーズの hips 位置、`rotation` の省略時は単位回転です。
+- `"root": {}` は、レストの位置・回転なしに戻します。
+
+### 部分ポーズ（parts）
+
+`parts` を書いたポーズを**部分ポーズ**と呼びます。体の一部だけのポーズを、別のポーズに重ねるためのものです。省略時は全身のポーズです。
+
+```json
+{
+  "format": "synkai.humanoidPose",
+  "version": "0.2",
+  "parts": ["legs"],
+  "muscles": {
+    "leftUpperLeg.flexion": 90, "rightUpperLeg.flexion": 90,
+    "leftLowerLeg.flexion": 90, "rightLowerLeg.flexion": 90
   }
 }
 ```
 
-- `root` は hips のワールド位置（m）と回転（クォータニオン xyzw）です。省略時は位置がモデルのレストポーズの hips 位置、回転が単位回転です。
-- glTF 拡張内の `poses[].muscles` も同じ形です。
-- Synkai のシーン同期では、この JSON をそのまま差分として送れます。
+| 部位 | 部分木の根元（根元のボーンを含む） | 用途の例 |
+| --- | --- | --- |
+| legs | leftUpperLeg, rightUpperLeg | 座り姿勢 |
+| leftHand / rightHand | その手の ThumbMetacarpal と、Index / Middle / Ring / Little の Proximal | 指のポーズ |
+
+- 合成の規則は**部分木の上書き**です。部位の部分木のマッスルをすべて置き換え、書かれていないマッスルは 0° にします。部位の外のマッスルは変更しません。
+- 複数のポーズは順に重ねます。同じ部位は後のポーズが勝ちます。
+- `leftHand` / `rightHand` は指だけです。手首（Hand ボーン）のマッスルは含みません。
+- 部位の外のマッスルは書けません（読み込み時にエラーとして報告し、無視する）。
+- `parts` は 1 個以上の部位の配列です。両手なら `["leftHand", "rightHand"]` と書きます。
+- `parts` が決めるのは muscles の範囲だけです。ほかのセクションは `parts` に関係なく書けます。
+- 脚を曲げても hips の高さは変わりません。座るときの高さは体格と椅子で変わるので、`legs` のポーズでは root を省き、使う側で決めることを推奨します。
+
+### expressions
+
+- `preset` は VRM 1.0 のプリセット（happy, angry, sad, relaxed, surprised, neutral, aa, ih, ou, ee, oh, blink, blinkLeft, blinkRight）、`custom` はモデルが持つ custom expression です。
+- lookUp / lookDown / lookLeft / lookRight は書けません。視線は lookAt で表します。プリセットと同じ名前を `custom` に書くこともできません。
+- 重みは 0〜1 で、範囲外は読み込み時にクランプします。
+
+### lookAt
+
+- 視線の向きを head 基準の度数で表します。yaw は + がモデルの左（−180〜180）、pitch は + が上（−90〜90）です。
+- 目のボーンを回すか expression を使うかは、モデルの VRMC\_vrm の lookAt に任せます。
+
+### body
+
+- box マンの体形のパラメーターです。`height`、`heads`、`shoulderWidth`、`hipWidth`、`armLength`、`legLength` を持ち、意味と省略時の値は [boxman](../boxman/README.md) §2 のとおりです。
+- 長さは正の値、`heads` は 1 以上です。
+- box マンのように体形を作れるもののための記述で、読み込んだ VRM の体形は変えません。
 
 ### 軽量テキスト
 
@@ -174,19 +242,31 @@ q_b = Q(a_1, \theta_1) \, Q(a_2, \theta_2) \, Q(a_3, \theta_3), \qquad Q(a, \the
 
 ```
 @profile synkai.default/0.1
+body height=1.58 heads=6
 root pos=0,0.92,0
 leftUpperArm abduction=-70
 rightUpperArm abduction=-70
 leftLowerArm flexion=30
 head rotation=15
+expression happy=0.6 custom.BrowDownLeft=0.3
+lookAt yaw=15 pitch=-5
 # コメント
 ```
 
 - 1行 = 1ボーン。ボーン名のあとに `マッスル=値` を空白区切りで並べます。
 - `@profile` 行は省略可能で、省略時は既定プロファイルです。
-- `root` 行は `pos=x,y,z` と `rot=x,y,z,w` を取ります。
+- `@parts legs leftHand` の行で部分ポーズの部位を並べます。
+- `root` 行は `pos=x,y,z` と `rot=x,y,z,w` を取ります。`root` だけの行は `"root": {}` と同じです。
 - 値は度数の10進数です。範囲外は読み込み時にクランプします。
 - 左右対称のポーズを短く書くため、`both.UpperArm abduction=-70` のように `both.` 接頭辞で left/right の両方に同じ値を入れる書き方を許します。
+- `expression` 行の custom expression には `custom.` を付けます。名前の中の空白、`=`、`#`、`%` はパーセントエンコードします。`expression` だけの行は、すべての expression を 0 にします。
+- `muscles` だけの行は、マッスルの行がなくても muscles セクションがあること（書かれていないマッスルは 0°）を表します。
+- テキストには版を書きません。0.2 で足した行（`@parts`、`expression`、`lookAt`、`body`、`muscles`、`root` だけの行）が1つでもあれば 0.2、なければ 0.1 として読みます。
+
+### 0.1 からの変更
+
+- 0.1 は root と muscles だけを持ち、省略した root と muscles は「変更しない」ではなく既定値（レストの位置・T-Pose）でした。0.1 の文書はこの規則のまま読みます。
+- `version` のない JSON は、0.2 で足したもの（parts、expressions、lookAt、body）があれば 0.2、なければ 0.1 として読みます。
 
 ## FK gizmoとの対応、変換、制約
 
@@ -214,6 +294,11 @@ head rotation=15
 
 ### 未決事項
 
+- [ ] 手などを固定して全身を動かす書き方（手すりをつかむなど。部分ポーズとは別の機能）
+- [ ] legs / leftHand / rightHand 以外の部位（腕、上半身など）
+- [ ] body と体格が違うモデルに当てるときの、root の位置の補正
+- [ ] 体形を全ボーンの T-Pose 位置で正確に書く方法
+- [ ] 注視点を座標で書く lookAt
 - [ ] マッスル値のアニメーションを glTF にどう格納するか（KHR\_animation\_pointer で値を直接動かすか、クォータニオンに焼くか）
 - [ ] Unity Mecanim のマッスルとの対応表を付録にするか（載せるなら出典を明記）
 - [ ] モデルごとに軸の微調整（親指など）を許すか

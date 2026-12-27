@@ -1,0 +1,877 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://ousttrue.github.io/vrm_muscles/schema/pose-0.2.schema.json",
+  "title": "SYNKAI humanoid pose 0.2 (synkai.default/0.1)",
+  "description": "tpose_muscle/SYNKAI_tpose_muscles.md のポーズ表記。書かないセクションは「変更しない」。",
+  "type": "object",
+  "required": [
+    "format",
+    "version"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "format": {
+      "const": "synkai.humanoidPose"
+    },
+    "version": {
+      "const": "0.2"
+    },
+    "profile": {
+      "const": "synkai.default/0.1",
+      "description": "マッスルの軸・順序・可動域を決めるプロファイル。省略時は既定"
+    },
+    "parts": {
+      "type": "array",
+      "description": "部分ポーズの部位。muscles はこの部位の部分木を上書きする（書かないマッスルは 0°、部位の外は変更しない）。省略時は全身。leftHand / rightHand は指だけで、手首は含まない",
+      "items": {
+        "enum": [
+          "legs",
+          "leftHand",
+          "rightHand"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "body": {
+      "type": "object",
+      "description": "T-Pose の体形（box マンのパラメーター）。VRM の体形は変えない",
+      "additionalProperties": false,
+      "properties": {
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "身長（頭頂の高さ、m）"
+        },
+        "heads": {
+          "type": "number",
+          "minimum": 1,
+          "description": "頭身（身長 ÷ 頭の高さ）"
+        },
+        "shoulderWidth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "左右の UpperArm の間隔（m）"
+        },
+        "hipWidth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "左右の UpperLeg の間隔（m）"
+        },
+        "armLength": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "UpperArm から Hand までの長さ（m）"
+        },
+        "legLength": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "UpperLeg の高さ（股下、m）"
+        }
+      }
+    },
+    "root": {
+      "type": "object",
+      "description": "hips のワールド位置と回転。{} はレストの位置・回転なし",
+      "additionalProperties": false,
+      "properties": {
+        "position": {
+          "type": "array",
+          "description": "ワールド位置 [x, y, z]（m）",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "rotation": {
+          "type": "array",
+          "description": "ワールド回転のクォータニオン [x, y, z, w]",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 4,
+          "maxItems": 4
+        }
+      }
+    },
+    "muscles": {
+      "type": "object",
+      "description": "マッスル名 → 角度（度）。書かないマッスルは 0°。{} は T-Pose",
+      "additionalProperties": false,
+      "properties": {
+        "spine.flexion": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 40,
+          "description": "腰椎（腰） 前屈（度、-30〜40）。+ = 前屈"
+        },
+        "spine.lateral": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 30,
+          "description": "腰椎（腰） 左側屈（度、-30〜30）。+ = 左へ側屈"
+        },
+        "spine.rotation": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 30,
+          "description": "腰椎（腰） 左回旋（度、-30〜30）。+ = 左を向く"
+        },
+        "chest.flexion": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 20,
+          "description": "胸椎（胸） 前屈（度、-20〜20）。+ = 前屈"
+        },
+        "chest.lateral": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 20,
+          "description": "胸椎（胸） 左側屈（度、-20〜20）。+ = 左へ側屈"
+        },
+        "chest.rotation": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 20,
+          "description": "胸椎（胸） 左回旋（度、-20〜20）。+ = 左を向く"
+        },
+        "upperChest.flexion": {
+          "type": "number",
+          "minimum": -15,
+          "maximum": 15,
+          "description": "上部胸椎（胸の上部） 前屈（度、-15〜15）。+ = 前屈"
+        },
+        "upperChest.lateral": {
+          "type": "number",
+          "minimum": -15,
+          "maximum": 15,
+          "description": "上部胸椎（胸の上部） 左側屈（度、-15〜15）。+ = 左へ側屈"
+        },
+        "upperChest.rotation": {
+          "type": "number",
+          "minimum": -15,
+          "maximum": 15,
+          "description": "上部胸椎（胸の上部） 左回旋（度、-15〜15）。+ = 左を向く"
+        },
+        "neck.flexion": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": 40,
+          "description": "頸椎（首） 前屈（度、-40〜40）。+ = うつむく"
+        },
+        "neck.lateral": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 30,
+          "description": "頸椎（首） 左側屈（度、-30〜30）。+ = 左へ傾ける"
+        },
+        "neck.rotation": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": 40,
+          "description": "頸椎（首） 左回旋（度、-40〜40）。+ = 左を向く"
+        },
+        "head.flexion": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": 40,
+          "description": "頭蓋骨（頭） 前屈（度、-40〜40）。+ = うつむく"
+        },
+        "head.lateral": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 30,
+          "description": "頭蓋骨（頭） 左側屈（度、-30〜30）。+ = 左へ傾ける"
+        },
+        "head.rotation": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": 40,
+          "description": "頭蓋骨（頭） 左回旋（度、-40〜40）。+ = 左を向く"
+        },
+        "leftShoulder.elevation": {
+          "type": "number",
+          "minimum": -15,
+          "maximum": 30,
+          "description": "左鎖骨（肩の付け根） 挙上（度、-15〜30）。+ = 肩をすくめる"
+        },
+        "leftShoulder.protraction": {
+          "type": "number",
+          "minimum": -15,
+          "maximum": 15,
+          "description": "左鎖骨（肩の付け根） 前方突出（度、-15〜15）。+ = 肩を前へ出す"
+        },
+        "rightShoulder.elevation": {
+          "type": "number",
+          "minimum": -15,
+          "maximum": 30,
+          "description": "右鎖骨（肩の付け根） 挙上（度、-15〜30）。+ = 肩をすくめる"
+        },
+        "rightShoulder.protraction": {
+          "type": "number",
+          "minimum": -15,
+          "maximum": 15,
+          "description": "右鎖骨（肩の付け根） 前方突出（度、-15〜15）。+ = 肩を前へ出す"
+        },
+        "leftUpperArm.abduction": {
+          "type": "number",
+          "minimum": -85,
+          "maximum": 90,
+          "description": "左上腕骨（肩） 外転（度、-85〜90）。+ = 腕を上げる（T-Pose から）"
+        },
+        "leftUpperArm.flexion": {
+          "type": "number",
+          "minimum": -60,
+          "maximum": 135,
+          "description": "左上腕骨（肩） 屈曲（度、-60〜135）。+ = 腕を前へ振る"
+        },
+        "leftUpperArm.twist": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90,
+          "description": "左上腕骨（肩） 内旋（度、-90〜90）。+ = 内旋"
+        },
+        "rightUpperArm.abduction": {
+          "type": "number",
+          "minimum": -85,
+          "maximum": 90,
+          "description": "右上腕骨（肩） 外転（度、-85〜90）。+ = 腕を上げる（T-Pose から）"
+        },
+        "rightUpperArm.flexion": {
+          "type": "number",
+          "minimum": -60,
+          "maximum": 135,
+          "description": "右上腕骨（肩） 屈曲（度、-60〜135）。+ = 腕を前へ振る"
+        },
+        "rightUpperArm.twist": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90,
+          "description": "右上腕骨（肩） 内旋（度、-90〜90）。+ = 内旋"
+        },
+        "leftLowerArm.flexion": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 150,
+          "description": "左前腕骨（肘） 屈曲（度、0〜150）。+ = 肘を曲げる"
+        },
+        "leftLowerArm.twist": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90,
+          "description": "左前腕骨（肘） 回内（度、-90〜90）。+ = 回内（親指が下へ）"
+        },
+        "rightLowerArm.flexion": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 150,
+          "description": "右前腕骨（肘） 屈曲（度、0〜150）。+ = 肘を曲げる"
+        },
+        "rightLowerArm.twist": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90,
+          "description": "右前腕骨（肘） 回内（度、-90〜90）。+ = 回内（親指が下へ）"
+        },
+        "leftHand.flexion": {
+          "type": "number",
+          "minimum": -70,
+          "maximum": 80,
+          "description": "左手根骨（手首） 掌屈（度、-70〜80）。+ = 掌側へ曲げる"
+        },
+        "leftHand.deviation": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 20,
+          "description": "左手根骨（手首） 橈屈（度、-30〜20）。+ = 親指側へ倒す"
+        },
+        "rightHand.flexion": {
+          "type": "number",
+          "minimum": -70,
+          "maximum": 80,
+          "description": "右手根骨（手首） 掌屈（度、-70〜80）。+ = 掌側へ曲げる"
+        },
+        "rightHand.deviation": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 20,
+          "description": "右手根骨（手首） 橈屈（度、-30〜20）。+ = 親指側へ倒す"
+        },
+        "leftThumbMetacarpal.spread": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 40,
+          "description": "左親指 中手骨（付け根） 外転（度、-20〜40）。+ = 人差し指から離れる"
+        },
+        "leftThumbMetacarpal.curl": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 50,
+          "description": "左親指 中手骨（付け根） 屈曲（度、-20〜50）。+ = 掌側へ曲げる"
+        },
+        "rightThumbMetacarpal.spread": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 40,
+          "description": "右親指 中手骨（付け根） 外転（度、-20〜40）。+ = 人差し指から離れる"
+        },
+        "rightThumbMetacarpal.curl": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 50,
+          "description": "右親指 中手骨（付け根） 屈曲（度、-20〜50）。+ = 掌側へ曲げる"
+        },
+        "leftThumbProximal.curl": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 60,
+          "description": "左親指 基節骨（第二関節） 屈曲（度、-10〜60）。+ = 掌側へ曲げる"
+        },
+        "rightThumbProximal.curl": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 60,
+          "description": "右親指 基節骨（第二関節） 屈曲（度、-10〜60）。+ = 掌側へ曲げる"
+        },
+        "leftThumbDistal.curl": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 80,
+          "description": "左親指 末節骨（第一関節） 屈曲（度、-10〜80）。+ = 掌側へ曲げる"
+        },
+        "rightThumbDistal.curl": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 80,
+          "description": "右親指 末節骨（第一関節） 屈曲（度、-10〜80）。+ = 掌側へ曲げる"
+        },
+        "leftIndexProximal.spread": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 20,
+          "description": "左人差し指 基節骨（付け根） 外転（度、-20〜20）。+ = 中指から離れる"
+        },
+        "leftIndexProximal.curl": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 90,
+          "description": "左人差し指 基節骨（付け根） 屈曲（度、-30〜90）。+ = 掌側へ曲げる"
+        },
+        "rightIndexProximal.spread": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 20,
+          "description": "右人差し指 基節骨（付け根） 外転（度、-20〜20）。+ = 中指から離れる"
+        },
+        "rightIndexProximal.curl": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 90,
+          "description": "右人差し指 基節骨（付け根） 屈曲（度、-30〜90）。+ = 掌側へ曲げる"
+        },
+        "leftIndexIntermediate.curl": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 110,
+          "description": "左人差し指 中節骨（第二関節） 屈曲（度、-10〜110）。+ = 掌側へ曲げる"
+        },
+        "rightIndexIntermediate.curl": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 110,
+          "description": "右人差し指 中節骨（第二関節） 屈曲（度、-10〜110）。+ = 掌側へ曲げる"
+        },
+        "leftIndexDistal.curl": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 90,
+          "description": "左人差し指 末節骨（第一関節） 屈曲（度、-20〜90）。+ = 掌側へ曲げる"
+        },
+        "rightIndexDistal.curl": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 90,
+          "description": "右人差し指 末節骨（第一関節） 屈曲（度、-20〜90）。+ = 掌側へ曲げる"
+        },
+        "leftMiddleProximal.spread": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 20,
+          "description": "左中指 基節骨（付け根） 外転（度、-20〜20）。+ = 親指側へ"
+        },
+        "leftMiddleProximal.curl": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 90,
+          "description": "左中指 基節骨（付け根） 屈曲（度、-30〜90）。+ = 掌側へ曲げる"
+        },
+        "rightMiddleProximal.spread": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 20,
+          "description": "右中指 基節骨（付け根） 外転（度、-20〜20）。+ = 親指側へ"
+        },
+        "rightMiddleProximal.curl": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 90,
+          "description": "右中指 基節骨（付け根） 屈曲（度、-30〜90）。+ = 掌側へ曲げる"
+        },
+        "leftMiddleIntermediate.curl": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 110,
+          "description": "左中指 中節骨（第二関節） 屈曲（度、-10〜110）。+ = 掌側へ曲げる"
+        },
+        "rightMiddleIntermediate.curl": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 110,
+          "description": "右中指 中節骨（第二関節） 屈曲（度、-10〜110）。+ = 掌側へ曲げる"
+        },
+        "leftMiddleDistal.curl": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 90,
+          "description": "左中指 末節骨（第一関節） 屈曲（度、-20〜90）。+ = 掌側へ曲げる"
+        },
+        "rightMiddleDistal.curl": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 90,
+          "description": "右中指 末節骨（第一関節） 屈曲（度、-20〜90）。+ = 掌側へ曲げる"
+        },
+        "leftRingProximal.spread": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 20,
+          "description": "左薬指 基節骨（付け根） 外転（度、-20〜20）。+ = 中指から離れる"
+        },
+        "leftRingProximal.curl": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 90,
+          "description": "左薬指 基節骨（付け根） 屈曲（度、-30〜90）。+ = 掌側へ曲げる"
+        },
+        "rightRingProximal.spread": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 20,
+          "description": "右薬指 基節骨（付け根） 外転（度、-20〜20）。+ = 中指から離れる"
+        },
+        "rightRingProximal.curl": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 90,
+          "description": "右薬指 基節骨（付け根） 屈曲（度、-30〜90）。+ = 掌側へ曲げる"
+        },
+        "leftRingIntermediate.curl": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 110,
+          "description": "左薬指 中節骨（第二関節） 屈曲（度、-10〜110）。+ = 掌側へ曲げる"
+        },
+        "rightRingIntermediate.curl": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 110,
+          "description": "右薬指 中節骨（第二関節） 屈曲（度、-10〜110）。+ = 掌側へ曲げる"
+        },
+        "leftRingDistal.curl": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 90,
+          "description": "左薬指 末節骨（第一関節） 屈曲（度、-20〜90）。+ = 掌側へ曲げる"
+        },
+        "rightRingDistal.curl": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 90,
+          "description": "右薬指 末節骨（第一関節） 屈曲（度、-20〜90）。+ = 掌側へ曲げる"
+        },
+        "leftLittleProximal.spread": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 35,
+          "description": "左小指 基節骨（付け根） 外転（度、-20〜35）。+ = 中指から離れる"
+        },
+        "leftLittleProximal.curl": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 90,
+          "description": "左小指 基節骨（付け根） 屈曲（度、-30〜90）。+ = 掌側へ曲げる"
+        },
+        "rightLittleProximal.spread": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 35,
+          "description": "右小指 基節骨（付け根） 外転（度、-20〜35）。+ = 中指から離れる"
+        },
+        "rightLittleProximal.curl": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 90,
+          "description": "右小指 基節骨（付け根） 屈曲（度、-30〜90）。+ = 掌側へ曲げる"
+        },
+        "leftLittleIntermediate.curl": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 110,
+          "description": "左小指 中節骨（第二関節） 屈曲（度、-10〜110）。+ = 掌側へ曲げる"
+        },
+        "rightLittleIntermediate.curl": {
+          "type": "number",
+          "minimum": -10,
+          "maximum": 110,
+          "description": "右小指 中節骨（第二関節） 屈曲（度、-10〜110）。+ = 掌側へ曲げる"
+        },
+        "leftLittleDistal.curl": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 90,
+          "description": "左小指 末節骨（第一関節） 屈曲（度、-20〜90）。+ = 掌側へ曲げる"
+        },
+        "rightLittleDistal.curl": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 90,
+          "description": "右小指 末節骨（第一関節） 屈曲（度、-20〜90）。+ = 掌側へ曲げる"
+        },
+        "leftUpperLeg.flexion": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 120,
+          "description": "左大腿骨（脚の付け根） 屈曲（度、-30〜120）。+ = 脚を前へ上げる"
+        },
+        "leftUpperLeg.abduction": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 60,
+          "description": "左大腿骨（脚の付け根） 外転（度、-20〜60）。+ = 脚を外へ開く"
+        },
+        "leftUpperLeg.twist": {
+          "type": "number",
+          "minimum": -45,
+          "maximum": 45,
+          "description": "左大腿骨（脚の付け根） 内旋（度、-45〜45）。+ = 内旋（つま先が内へ）"
+        },
+        "rightUpperLeg.flexion": {
+          "type": "number",
+          "minimum": -30,
+          "maximum": 120,
+          "description": "右大腿骨（脚の付け根） 屈曲（度、-30〜120）。+ = 脚を前へ上げる"
+        },
+        "rightUpperLeg.abduction": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 60,
+          "description": "右大腿骨（脚の付け根） 外転（度、-20〜60）。+ = 脚を外へ開く"
+        },
+        "rightUpperLeg.twist": {
+          "type": "number",
+          "minimum": -45,
+          "maximum": 45,
+          "description": "右大腿骨（脚の付け根） 内旋（度、-45〜45）。+ = 内旋（つま先が内へ）"
+        },
+        "leftLowerLeg.flexion": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 150,
+          "description": "左下腿骨（膝） 屈曲（度、0〜150）。+ = 膝を曲げる"
+        },
+        "leftLowerLeg.twist": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 20,
+          "description": "左下腿骨（膝） 内旋（度、-20〜20）。+ = 内旋"
+        },
+        "rightLowerLeg.flexion": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 150,
+          "description": "右下腿骨（膝） 屈曲（度、0〜150）。+ = 膝を曲げる"
+        },
+        "rightLowerLeg.twist": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 20,
+          "description": "右下腿骨（膝） 内旋（度、-20〜20）。+ = 内旋"
+        },
+        "leftFoot.dorsiflexion": {
+          "type": "number",
+          "minimum": -50,
+          "maximum": 30,
+          "description": "左足根骨（足首） 背屈（度、-50〜30）。+ = つま先を上げる"
+        },
+        "leftFoot.inversion": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 35,
+          "description": "左足根骨（足首） 内反（度、-20〜35）。+ = 足裏を内側へ向ける"
+        },
+        "rightFoot.dorsiflexion": {
+          "type": "number",
+          "minimum": -50,
+          "maximum": 30,
+          "description": "右足根骨（足首） 背屈（度、-50〜30）。+ = つま先を上げる"
+        },
+        "rightFoot.inversion": {
+          "type": "number",
+          "minimum": -20,
+          "maximum": 35,
+          "description": "右足根骨（足首） 内反（度、-20〜35）。+ = 足裏を内側へ向ける"
+        },
+        "leftToes.flexion": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": 30,
+          "description": "左趾骨（つま先） 屈曲（度、-40〜30）。+ = 指を曲げる"
+        },
+        "rightToes.flexion": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": 30,
+          "description": "右趾骨（つま先） 屈曲（度、-40〜30）。+ = 指を曲げる"
+        }
+      }
+    },
+    "expressions": {
+      "type": "object",
+      "description": "VRM の expression の重み（0〜1）。書かない expression は 0",
+      "additionalProperties": false,
+      "properties": {
+        "preset": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "happy": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "angry": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "sad": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "relaxed": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "surprised": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "neutral": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "aa": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "ih": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "ou": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "ee": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "oh": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "blink": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "blinkLeft": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "blinkRight": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "custom": {
+          "type": "object",
+          "description": "モデルが持つ custom expression（例: BrowDownLeft）",
+          "propertyNames": {
+            "not": {
+              "enum": [
+                "happy",
+                "angry",
+                "sad",
+                "relaxed",
+                "surprised",
+                "neutral",
+                "aa",
+                "ih",
+                "ou",
+                "ee",
+                "oh",
+                "blink",
+                "blinkLeft",
+                "blinkRight",
+                "lookUp",
+                "lookDown",
+                "lookLeft",
+                "lookRight"
+              ]
+            }
+          },
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    },
+    "lookAt": {
+      "type": "object",
+      "description": "視線（head 基準、度）",
+      "additionalProperties": false,
+      "properties": {
+        "yaw": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "description": "+ = モデルの左"
+        },
+        "pitch": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90,
+          "description": "+ = 上"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "parts"
+        ]
+      },
+      "then": {
+        "properties": {
+          "muscles": {
+            "propertyNames": {
+              "pattern": "^(leftUpperLeg|rightUpperLeg|leftLowerLeg|rightLowerLeg|leftFoot|rightFoot|leftToes|rightToes|leftThumbMetacarpal|leftThumbProximal|leftThumbDistal|leftIndexProximal|leftIndexIntermediate|leftIndexDistal|leftMiddleProximal|leftMiddleIntermediate|leftMiddleDistal|leftRingProximal|leftRingIntermediate|leftRingDistal|leftLittleProximal|leftLittleIntermediate|leftLittleDistal|rightThumbMetacarpal|rightThumbProximal|rightThumbDistal|rightIndexProximal|rightIndexIntermediate|rightIndexDistal|rightMiddleProximal|rightMiddleIntermediate|rightMiddleDistal|rightRingProximal|rightRingIntermediate|rightRingDistal|rightLittleProximal|rightLittleIntermediate|rightLittleDistal)\\."
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "parts"
+        ],
+        "properties": {
+          "parts": {
+            "not": {
+              "contains": {
+                "const": "legs"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "muscles": {
+            "propertyNames": {
+              "not": {
+                "pattern": "^(leftUpperLeg|rightUpperLeg|leftLowerLeg|rightLowerLeg|leftFoot|rightFoot|leftToes|rightToes)\\."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "parts"
+        ],
+        "properties": {
+          "parts": {
+            "not": {
+              "contains": {
+                "const": "leftHand"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "muscles": {
+            "propertyNames": {
+              "not": {
+                "pattern": "^(leftThumbMetacarpal|leftThumbProximal|leftThumbDistal|leftIndexProximal|leftIndexIntermediate|leftIndexDistal|leftMiddleProximal|leftMiddleIntermediate|leftMiddleDistal|leftRingProximal|leftRingIntermediate|leftRingDistal|leftLittleProximal|leftLittleIntermediate|leftLittleDistal)\\."
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "parts"
+        ],
+        "properties": {
+          "parts": {
+            "not": {
+              "contains": {
+                "const": "rightHand"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "muscles": {
+            "propertyNames": {
+              "not": {
+                "pattern": "^(rightThumbMetacarpal|rightThumbProximal|rightThumbDistal|rightIndexProximal|rightIndexIntermediate|rightIndexDistal|rightMiddleProximal|rightMiddleIntermediate|rightMiddleDistal|rightRingProximal|rightRingIntermediate|rightRingDistal|rightLittleProximal|rightLittleIntermediate|rightLittleDistal)\\."
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

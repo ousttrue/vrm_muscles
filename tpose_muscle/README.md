@@ -13,9 +13,10 @@ Unity Mecanim のマッスルとの対比（どちらにどのマッスルがあ
 - ボーンを選ぶと、マッスルごとの回転リング（gimbal 順、可動域の扇形付き）を表示し、ドラッグで角度を変更
 - マッスル値をスライダー（-1〜1 の正規化値）と度数で表示・編集
 - ポーズを軽量テキスト表記と JSON 表記で表示・編集し、画面と双方向に同期
-- ポーズのコピー／貼り付け、プリセット（T-Pose、A-Pose、腕下ろし など。モデルの拡張に含まれるポーズも）
+- ポーズのコピー／貼り付け、プリセット（T-Pose、A-Pose、腕下ろし など。モデルの拡張に含まれるポーズも）。「座り（脚だけ）」「グー（両手だけ）」などの部分ポーズは、今のポーズに重なる
 - 現在のポーズを `.vrma`（VRMC_vrm_animation 1.0）で保存
 - `.vrma` をドロップすると、その第 1 フレームのポーズを読み込み
+- ポーズのテキスト（`.txt`）・JSON（`.json`）をドロップして読み込み（[ポーズ付けのデモ](../posing/README.md) で保存したものなど）
 
 VRM モデルは同梱していません。手元の `.vrm` をドロップしてください。ファイルはブラウザ内だけで処理され、どこにも送信されません。
 
@@ -46,14 +47,20 @@ both.LowerArm flexion=10
 
 - 書かれていないマッスルは 0°。`both.` は左右両方に同じ値を入れます。
 - 範囲外の値は読み込み時にクランプし、警告を出します。
+- 部分ポーズ（`@parts legs`、`@parts leftHand` など。その部位だけを上書きする）、`expression`、`lookAt`、`body` の行も書けます。
 
 JSON:
 
 ```json
-{ "format": "synkai.humanoidPose", "version": "0.1", "profile": "synkai.default/0.1",
+{ "$schema": "https://ousttrue.github.io/vrm_muscles/schema/pose-0.2.schema.json",
+  "format": "synkai.humanoidPose", "version": "0.2", "profile": "synkai.default/0.1",
   "root": { "position": [0, 0.92, 0], "rotation": [0, 0, 0, 1] },
   "muscles": { "leftUpperArm.abduction": -70 } }
 ```
+
+- `$schema` があると、VS Code などで名前の補完・説明と、名前・型・範囲の検証が効きます。
+- schema はプロファイルから `npm run schema` で生成します（`src/schema/poseSchema.ts` → `public/schema/`）。古いままだとテストが失敗します。
+- デモは部分ポーズを今のポーズに重ねます。expressions・lookAt・body は [box man のデモ](https://ousttrue.github.io/vrm_muscles/boxman.html) で反映します（マッスルのデモでは検証だけ）。
 
 ## 名前と日本語の対応
 
