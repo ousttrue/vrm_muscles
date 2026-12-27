@@ -191,11 +191,12 @@ function buildPresets() {
     b.addEventListener("click", apply);
     presetBox.appendChild(b);
   };
-  const withRoot = (muscles: Record<string, number> = {}): FullPose => ({ profile: profile.id, muscles, ...(pose.root ? { root: pose.root } : {}) });
+  const withRoot = (muscles: Record<string, number>): FullPose => ({ profile: profile.id, muscles, ...(pose.root ? { root: pose.root } : {}) });
   for (const p of PRESETS) {
     add(p.name, () => {
       const r = parsePoseText(p.text, context());
-      setPose(withRoot(r.pose.muscles), "load", r.diagnostics);
+      const { root, ...rest } = r.pose; // presets keep the current root
+      setPose(mergePose(pose, rest), "load", r.diagnostics);
     });
   }
   for (const p of model?.extension.poses ?? []) {

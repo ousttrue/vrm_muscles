@@ -213,7 +213,8 @@ for (const p of PRESETS) {
   const b = Object.assign(document.createElement("button"), { type: "button", textContent: p.name });
   b.addEventListener("click", () => {
     const r = parsePoseText(p.text, ctx());
-    setPose({ profile: profile.id, muscles: r.pose.muscles ?? {}, ...(pose.root ? { root: pose.root } : {}) }, false, r.diagnostics);
+    const { root: _r, ...rest } = r.pose; // presets keep the current root
+    setPose(mergePose(pose, rest), false, r.diagnostics);
   });
   presetBox.appendChild(b);
 }
