@@ -1,0 +1,15 @@
+schema_version = "1.0.0"
+
+id = "vrm_muscles"
+version = "0.1.0"
+name = "VRM Muscles"
+tagline = "Copy and paste humanoid poses as muscle text"
+maintainer = "ousttrue"
+type = "add-on"
+website = "https://github.com/ousttrue/vrm_muscles/tree/master/blender"
+tags = ["Animation", "Rigging"]
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+clipboard = "Copy and paste the pose text"
