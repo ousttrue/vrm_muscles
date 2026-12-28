@@ -11,7 +11,7 @@ import { boneFrame, poleFrame } from "./ik/moveFrame";
 import { PointHandles, type PointDrag, type PointHandle } from "./gizmo/pointHandles";
 import { MuscleGizmo } from "./gizmo/muscleGizmo";
 import { RootGizmo } from "./gizmo/rootGizmo";
-import { PRESETS } from "./ui/presets";
+import { applyPreset, PRESETS } from "./ui/presets";
 import { boneLabel } from "./ui/ja";
 import { ViewGizmo } from "./ui/viewGizmo";
 import { acceptFile, downloadText, isPoseFile } from "./ui/poseFile";
@@ -637,9 +637,8 @@ $("reset-root").addEventListener("click", () => {
 for (const p of PRESETS) {
   const b = Object.assign(document.createElement("button"), { type: "button", textContent: p.name });
   b.addEventListener("click", () => {
-    const r = parsePoseText(p.text, ctx());
-    const { root: _, ...rest } = r.pose; // presets keep the current root
-    edit(mergePose(pose, rest), r.diagnostics);
+    const r = applyPreset(pose, p, ctx());
+    edit(r.pose, r.diagnostics);
   });
   $(p.partial ? "partial-presets" : "presets").appendChild(b);
 }
