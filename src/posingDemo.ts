@@ -7,11 +7,13 @@ import { boneHeadPositions, boxmanBodyScale, boxmanParamsFromBody, createBoxman,
 import type { ExpressionPreset } from "./vrm/boxmanFace";
 import { bendDirection, buildIkRig, ikBones, solveFullBody, type BoneTransform, type IkPole, type IkRig, type IkState, type IkTarget } from "./ik/fullBody";
 import { addNormalized, curlMuscles, FINGERS, spreadMuscle, tipBone, type Finger, type Side } from "./ik/fingers";
+import { boneFrame, poleFrame } from "./ik/moveFrame";
 import { PointHandles, type PointDrag, type PointHandle } from "./gizmo/pointHandles";
 import { MuscleGizmo } from "./gizmo/muscleGizmo";
 import { RootGizmo } from "./gizmo/rootGizmo";
-import { PRESETS } from "./ui/presets";
+import { applyPreset, PRESETS } from "./ui/presets";
 import { boneLabel } from "./ui/ja";
+import { ViewGizmo } from "./ui/viewGizmo";
 import { acceptFile, downloadText, isPoseFile } from "./ui/poseFile";
 
 /**
@@ -38,6 +40,7 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
 controls.target.set(0, 0.85, 0);
 controls.update();
+const viewGizmo = new ViewGizmo({ camera, controls, viewport });
 scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.5));
 const light = new THREE.DirectionalLight(0xffffff, 1.5);
 light.position.set(1, 2, 3);
@@ -334,6 +337,9 @@ const boneHandle = (bone: string): PointHandle => ({
   size: /LowerArm|LowerLeg/.test(bone) ? 11 : bone === "hips" ? 20 : 16,
   shape: bone === "hips" ? "box" : "sphere",
   position: () => worldOf(bone),
+  pickFirst: true,
+  // the hips have the root gizmo
+  ...(bone === "hips" ? {} : { axes: () => new THREE.Quaternion(...boneFrame(ikBones(rig, ikState()), bone)) }),
 });
 const poleHandle = (bone: string): PointHandle => ({
   id: POLE_ID + bone,
@@ -342,7 +348,19 @@ const poleHandle = (bone: string): PointHandle => ({
   shape: "diamond",
   position: () => new THREE.Vector3(...(poles.get(bone) ?? poleSeat(bone))),
   lineFrom: () => worldOf(bone),
+  pickFirst: true,
+  axes: () => {
+    const bones = ikBones(rig, ikState());
+    const at = (b: string) => bones.get(b)!.position;
+    return new THREE.Quaternion(...poleFrame(at(bone.replace("Lower", "Upper")), at(bone), at(endOf(bone)!), poles.get(bone) ?? poleSeat(bone)));
+  },
 });
+/** Select a handle: its move gizmo appears (for the hips, the root gizmo), and the muscle rings go. */
+function pickHandle(id: string | undefined) {
+  gizmo.select(id === "hips" ? "hips" : undefined);
+  handles.select(id);
+  showSelected();
+}
 const handles = new PointHandles({
   camera,
   dom: viewport,
@@ -357,11 +375,13 @@ const handles = new PointHandles({
     else if (id.startsWith(POLE_ID)) dragPole(id.slice(POLE_ID.length), p.world);
     else dragBone(id, p.world);
   },
-  onEnd: (id, moved) => {
+  onPick: pickHandle,
+  onEnd: (id, clicked) => {
     controls.enabled = true;
     endDrag();
-    if (moved || mode === "hand") return;
-    if (id === "hips") gizmo.select(gizmo.selectedBone === "hips" ? undefined : "hips");
+    if (!clicked || mode === "hand") return;
+    // a click on the handle that is already selected
+    if (id === "hips") pickHandle(undefined);
     else if (PINNABLE.includes(id)) setPin(id, !pins.has(id));
     else if (id.startsWith(POLE_ID)) {
       const bone = id.slice(POLE_ID.length);
@@ -372,10 +392,10 @@ const handles = new PointHandles({
     if (id === undefined) showSelected();
     else if (id.startsWith(POLE_ID)) {
       const bone = id.slice(POLE_ID.length);
-      info.textContent = `${PIN_LABEL[bone]}のポールターゲット（ドラッグで向きを変えて固定、クリックで${poles.has(bone) ? "固定を解除" : "固定"}）`;
+      info.textContent = `${PIN_LABEL[bone]}のポールターゲット（${handles.selectedId === id ? `ドラッグで向きを変えて固定、もう一度クリックで${poles.has(bone) ? "固定を解除" : "固定"}` : "クリックで移動 gizmo"}）`;
     } else if (id === ALL) info.textContent = "指全体: 曲げる / 開く";
     else if (mode === "hand") info.textContent = `${boneLabel(tipBone(side, id as Finger))}: この指を曲げる / 開く`;
-    else info.textContent = `${boneLabel(id)}${id === "hips" ? "（クリックで移動・回転の gizmo）" : PINNABLE.includes(id) ? `（クリックで${pins.has(id) ? "固定を解除" : "固定"}）` : ""}`;
+    else info.textContent = `${boneLabel(id)}${handles.selectedId !== id ? `（クリックで${id === "hips" ? "移動・回転の" : "移動"} gizmo）` : PINNABLE.includes(id) ? `（もう一度クリックで${pins.has(id) ? "固定を解除" : "固定"}）` : ""}`;
   },
 });
 function showHandles() {
@@ -446,13 +466,22 @@ const gizmo = new MuscleGizmo({
     else endDrag();
   },
   onSelect: (bone) => {
+    handles.select(bone === "hips" ? "hips" : undefined);
     rootGizmo.setActive(bone === "hips" && mode === "full");
     showSelected();
   },
 });
 function showSelected() {
-  const bone = gizmo?.selectedBone;
-  info.textContent = bone ? `選択中: ${boneLabel(bone, profile)}` : "ハンドルをドラッグ、または体の部位をクリック";
+  const id = handles.selectedId;
+  const pole = id?.startsWith(POLE_ID) ? id.slice(POLE_ID.length) : undefined;
+  const bone = gizmo.selectedBone ?? id;
+  info.textContent = pole
+    ? `選択中: ${PIN_LABEL[pole]}のポールターゲット`
+    : bone
+      ? `選択中: ${boneLabel(bone, profile)}`
+      : mode === "hand"
+        ? "ハンドルをドラッグ、または体の部位をクリック"
+        : "ハンドルか体の部位をクリック";
 }
 gizmo.setModel(model!);
 
@@ -608,9 +637,8 @@ $("reset-root").addEventListener("click", () => {
 for (const p of PRESETS) {
   const b = Object.assign(document.createElement("button"), { type: "button", textContent: p.name });
   b.addEventListener("click", () => {
-    const r = parsePoseText(p.text, ctx());
-    const { root: _, ...rest } = r.pose; // presets keep the current root
-    edit(mergePose(pose, rest), r.diagnostics);
+    const r = applyPreset(pose, p, ctx());
+    edit(r.pose, r.diagnostics);
   });
   $(p.partial ? "partial-presets" : "presets").appendChild(b);
 }
@@ -635,6 +663,7 @@ async function usePoseFile(file: File) {
   edit(mergePose(pose, r.pose), r.diagnostics);
 }
 acceptFile(viewport, (file) => void usePoseFile(file));
+acceptFile(viewGizmo.element, (file) => void usePoseFile(file));
 acceptFile(poseText, (file) => void usePoseFile(file));
 
 const DOWNLOADS: ReadonlyArray<[label: string, suffix: string, parts?: PosePart[]]> = [
@@ -660,6 +689,7 @@ showHandles();
 showHistory();
 showSelected();
 renderer.setAnimationLoop(() => {
+  viewGizmo.update();
   gizmo.update();
   rootGizmo.update();
   handles.update();

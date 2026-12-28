@@ -1,9 +1,21 @@
 // Built-in presets, written in the text notation so they double as examples.
+import { mergePose, parsePoseText, type Diagnostic, type FullPose, type PoseContext } from "../pose";
+
 export interface Preset {
   name: string;
   text: string;
   /** A partial pose (its text has @parts): shown apart from the full-body ones. */
   partial?: true;
+  /** The root goes back to the rest position too. The other presets keep the current root. */
+  resetRoot?: true;
+}
+
+/** The pose after pressing the preset's button. */
+export function applyPreset(current: FullPose, preset: Preset, ctx?: PoseContext): { pose: FullPose; diagnostics: Diagnostic[] } {
+  const { pose, diagnostics } = parsePoseText(preset.text, ctx);
+  // a text without a root line may still mean the default root (0.1): what counts is `resetRoot`
+  const { root: _, ...rest } = pose;
+  return { pose: mergePose(current, preset.resetRoot ? { ...rest, root: {} } : rest), diagnostics };
 }
 
 const SIT_LEGS = ["both.UpperLeg flexion=90", "both.LowerLeg flexion=90"];
@@ -19,7 +31,7 @@ const FIST = [
 ];
 
 export const PRESETS: readonly Preset[] = [
-  { name: "T-Pose", text: "" },
+  { name: "T-Pose", text: "", resetRoot: true },
   { name: "A-Pose", text: "both.UpperArm abduction=-40\n" },
   { name: "腕下ろし", text: "both.UpperArm abduction=-75\nboth.LowerArm flexion=10\n" },
   {

@@ -7,7 +7,6 @@ import {
   mergePose,
   parseMusclesObject,
   parsePoseDocument,
-  parsePoseText,
   serializePoseJson,
   serializePoseText,
   unusedSections,
@@ -22,7 +21,7 @@ import { createBoxman } from "./vrm/boxman";
 import { MuscleGizmo } from "./gizmo/muscleGizmo";
 import { RootGizmo, type RootState } from "./gizmo/rootGizmo";
 import { MuscleSliders } from "./ui/muscleSliders";
-import { PRESETS } from "./ui/presets";
+import { applyPreset, PRESETS } from "./ui/presets";
 import { boneLabel } from "./ui/ja";
 import { acceptFile, isPoseFile } from "./ui/poseFile";
 import type { Quat, Vec3 } from "./muscles/math";
@@ -199,9 +198,8 @@ function buildPresets() {
   const withRoot = (muscles: Record<string, number>): FullPose => ({ profile: profile.id, muscles, ...(pose.root ? { root: pose.root } : {}) });
   for (const p of PRESETS) {
     add(p.name, () => {
-      const r = parsePoseText(p.text, context());
-      const { root, ...rest } = r.pose; // presets keep the current root
-      setPose(mergePose(pose, rest), "load", r.diagnostics);
+      const r = applyPreset(pose, p, context());
+      setPose(r.pose, "load", r.diagnostics);
     }, p.partial ? partialPresetBox : presetBox);
   }
   for (const p of model?.extension.poses ?? []) {

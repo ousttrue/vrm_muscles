@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { defaultProfile as profile } from "./muscles/profile";
-import { mergePose, parseMusclesObject, parsePoseDocument, parsePoseText, serializePoseText, type Diagnostic, type FullPose, type ParseResult, type PoseContext } from "./pose";
+import { mergePose, parseMusclesObject, parsePoseDocument, serializePoseText, type Diagnostic, type FullPose, type ParseResult, type PoseContext } from "./pose";
 import { applyPose, loadVrmFromFile, type LoadedModel } from "./vrm/model";
 import { BOXMAN_RANGES, boxmanBody, boxmanBodyScale, boxmanParams, boxmanParamsFromBody, clampBoxmanParams, createBoxman, type BoxmanModel, type BoxmanParams, type BoxmanSkeleton } from "./vrm/boxman";
 import { boxmanSkeletonFromVrm } from "./vrm/boxmanFromVrm";
@@ -12,7 +12,7 @@ import { drawPreview } from "./imagePose/preview";
 import { eyeAngles, type ExpressionPreset } from "./vrm/boxmanFace";
 import { MuscleGizmo } from "./gizmo/muscleGizmo";
 import { RootGizmo, type RootState } from "./gizmo/rootGizmo";
-import { PRESETS } from "./ui/presets";
+import { applyPreset, PRESETS } from "./ui/presets";
 import { boneLabel } from "./ui/ja";
 import { acceptFile, isPoseFile } from "./ui/poseFile";
 import type { Quat, Vec3 } from "./muscles/math";
@@ -269,9 +269,8 @@ poseText.addEventListener("blur", refreshText);
 for (const p of PRESETS) {
   const b = Object.assign(document.createElement("button"), { type: "button", textContent: p.name });
   b.addEventListener("click", () => {
-    const r = parsePoseText(p.text, ctx());
-    const { root: _r, ...rest } = r.pose; // presets keep the current root
-    setPose(mergePose(pose, rest), false, r.diagnostics);
+    const r = applyPreset(pose, p, ctx());
+    setPose(r.pose, false, r.diagnostics);
   });
   $(p.partial ? "partial-presets" : "presets").appendChild(b);
 }

@@ -283,6 +283,9 @@ export class MuscleGizmo {
 
   /** Call every frame after the pose has been applied (and vrm.update). */
   update(): void {
+    // The controls have moved the camera, but its matrices are updated only when it renders: without this the labels
+    // are projected with the previous frame's view, and shake against the rings while the view turns.
+    this.opt.camera.updateMatrixWorld();
     const model = this.model;
     if (!model || !this.selected) return;
 
@@ -459,6 +462,12 @@ export class MuscleGizmo {
   private onPointerMove = (e: PointerEvent) => {
     const px = this.pointer(e);
     const d = this.drag;
+    if (!d && e.buttons !== 0) {
+      // the view is being turned: what passes under the pointer is not pointed at
+      this.hover = undefined;
+      this.setHoverBone(undefined);
+      return;
+    }
     if (!d) {
       this.hover = this.pickRing(px);
       const bone = this.hover ? undefined : this.pickBody(px);

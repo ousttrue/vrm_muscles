@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { DEG2RAD, quatFromAxisAngleRad, quatMul, quatNormalize, wrapRad, type Quat, type Vec3 } from "../muscles/math";
+import { AXIS_COLORS as COLORS, axisParam, distToSegment, makeArrow } from "./axisArrow";
 
 const AXES: Vec3[] = [
   [1, 0, 0],
   [0, 1, 0],
   [0, 0, 1],
 ];
-const COLORS = [0xff5555, 0x55dd55, 0x5588ff];
 const ARROW_PX = 110;
 const RING_PX = 75;
 const PICK_PX = 9;
@@ -43,17 +43,7 @@ export class RootGizmo {
 
   constructor(private readonly opt: RootGizmoOptions) {
     AXES.forEach((a, i) => {
-      const color = COLORS[i]!;
-      const mat = new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true });
-      const lmat = new THREE.LineBasicMaterial({ color, depthTest: false, transparent: true });
-      // arrow along +X in local space, rotated to the axis
-      const arrow = new THREE.Group();
-      const shaft = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.85, 0, 0)]), lmat);
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.15, 12), mat);
-      cone.position.set(0.925, 0, 0);
-      cone.rotation.z = -Math.PI / 2;
-      arrow.add(shaft, cone);
-      arrow.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), new THREE.Vector3(...a));
+      const arrow = makeArrow(i);
       this.arrows.push(arrow);
       // ring in the plane perpendicular to the axis
       const pts: THREE.Vector3[] = [];
@@ -61,7 +51,7 @@ export class RootGizmo {
         const t = (k / SEGMENTS) * Math.PI * 2;
         pts.push(new THREE.Vector3(Math.cos(t), Math.sin(t), 0));
       }
-      const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), lmat.clone());
+      const ring = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: COLORS[i]!, depthTest: false, transparent: true }));
       ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...a));
       this.rings.push(ring);
       this.group.add(arrow, ring);
@@ -159,14 +149,7 @@ export class RootGizmo {
     const axis = new THREE.Vector3(...AXES[h.axis]!);
     const ray = this.ray(px);
     if (h.kind === "move") {
-      // closest points between the ray and the axis line
-      const w0 = center.clone().sub(ray.origin);
-      const b = axis.dot(ray.direction);
-      const d = axis.dot(w0);
-      const e = ray.direction.dot(w0);
-      const denom = 1 - b * b;
-      if (denom < 1e-6) return undefined;
-      return (b * e - d) / denom;
+      return axisParam(center, axis, ray);
     }
     const hit = ray.intersectPlane(new THREE.Plane().setFromNormalAndCoplanarPoint(axis, center), new THREE.Vector3());
     if (!hit) return undefined;
@@ -225,10 +208,4 @@ export class RootGizmo {
 function round(v: number, digits: number): number {
   const f = 10 ** digits;
   return Math.round(v * f) / f;
-}
-
-function distToSegment(p: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2): number {
-  const ab = b.clone().sub(a);
-  const t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / Math.max(1e-9, ab.lengthSq())));
-  return a.clone().addScaledVector(ab, t).distanceTo(p);
 }
