@@ -22,12 +22,12 @@
           <button type="button" data-mode="sit" data-tab="sit">座り</button>
           <button type="button" data-mode="hand" data-tab="hand">手</button>
         </div>
-        <div data-for="full" class="note">丸いハンドルをドラッグすると、全身がついてきます（FBIK）。腰をクリックすると、移動・回転の gizmo が出ます。</div>
-        <div data-for="sit" class="note" hidden>腰は椅子に固定です。足・ひざのハンドルで脚を、手・頭のハンドルで上半身を動かします。</div>
+        <div data-for="full" class="note">ハンドルをクリックすると、移動 gizmo が出ます。矢印は関節の向き（ローカル軸）に沿って、中心は画面に平行に動き、全身がついてきます（FBIK）。腰には、移動・回転の gizmo が出ます。</div>
+        <div data-for="sit" class="note" hidden>腰は椅子に固定です。ハンドルをクリックして、移動 gizmo で動かします（足・ひざは脚、手・頭は上半身）。</div>
         <div data-for="hand" class="note" hidden>指先のハンドルは、その指の関節をまとめて動かします。曲げる向きのドラッグで曲げ、横のドラッグで開きます。四角いハンドルは指全体です。</div>
       </section>
       <section data-for="full sit">
-        <h2>固定する場所（ハンドルのクリックでも切り替え。固定中は黄色）</h2>
+        <h2>固定する場所（選択中のハンドルをもう一度クリックしても切り替え。固定中は黄色）</h2>
         <div id="pins"></div>
         <label class="twist-switch" data-for="full"><input type="checkbox" id="move-root" checked /> 手や頭を引いたとき、腰も動かす（足の固定が必要）</label>
         <h2>ひじ・ひざの向きを固定（ひし形のポールターゲット）</h2>
@@ -60,7 +60,7 @@
           <button type="button" id="right-to-left">右 → 左へコピー</button>
         </div>
       </section>
-      <div class="note">体の部位をクリックすると、マッスルごとの回転リングが出ます。右ドラッグで視点の回転、中ドラッグで移動、ホイールでズーム。</div>
+      <div class="note">体の部位をクリックすると、マッスルごとの回転リングが出ます。視点は、右上の gizmo（ボールのドラッグで回転、軸のクリックでその方向から見る）か、右ドラッグで回転、中ドラッグで移動、ホイールでズーム。</div>
     </aside>
     <div id="viewport"><div id="drop-hint">ポーズのテキストをここにドロップ</div></div>
     <aside id="panel" class="side-panel">
