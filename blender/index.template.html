@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VRM Muscles for Blender</title>
+    <style>
+      body { margin: 0 auto; max-width: 720px; padding: 32px 16px; font: 15px/1.7 system-ui, sans-serif; color: #ddd; background: #1e1f22; }
+      h1 { font-size: 22px; }
+      h2 { font-size: 16px; margin-top: 32px; }
+      a { color: #9fd0ff; }
+      code, pre { font-family: ui-monospace, Consolas, monospace; font-size: 13px; background: #2b2d31; border-radius: 3px; }
+      code { padding: 1px 5px; overflow-wrap: anywhere; }
+      pre { padding: 10px 12px; overflow: auto; }
+      .drop { display: inline-block; padding: 12px 24px; border-radius: 6px; background: #5a6fa8; color: #fff; font-weight: bold; text-decoration: none; cursor: grab; }
+    </style>
+  </head>
+  <body>
+    <h1>VRM Muscles for Blender</h1>
+    <p>ヒューマノイドのアーマチュアのポーズを、<a href="https://github.com/ousttrue/vrm_muscles/blob/master/tpose_muscle/SYNKAI_tpose_muscles.md">マッスルのテキスト表記</a>でコピー・貼り付けする拡張機能です。<a href="../posing.html">ポーズ付けのデモ</a>などと、同じテキストをやり取りできます。</p>
+    <p>バージョン {{VERSION}}、Blender {{BLENDER}} 以降</p>
+
+    <h2>インストール</h2>
+    <p><a class="drop" href="{{DROP}}">Blender にドラッグ＆ドロップ</a></p>
+    <p>上のボタンを Blender のウィンドウにドロップします。更新を受け取れるように、このサイトをリポジトリとして追加するかを Blender が確認します。</p>
+    <p>手で追加するときは、プリファレンス → 「エクステンションを入手」→ 右上の「リポジトリ」→ ＋ →「リモートリポジトリを追加」に、次の URL を入れます。</p>
+    <pre>{{INDEX}}</pre>
+    <p>ファイルから入れるときは <a href="{{ZIP}}" download>{{FILE}}</a> をダウンロードし、「ディスクからインストール」で選びます（自動更新はされません）。</p>
+
+    <h2>使い方</h2>
+    <p>アーマチュアを選択し、3D ビューのサイドバー（N キー）の「VRM Muscles」タブか、ポーズモードの「ポーズ」メニューから使います。</p>
+    <pre>@profile synkai.default/0.1
+leftUpperArm abduction=-75
+rightUpperArm abduction=-75
+leftLowerArm flexion=10</pre>
+    <p>対応するアーマチュアと制限は<a href="https://github.com/ousttrue/vrm_muscles/tree/master/blender">説明とソースコード</a>にあります。</p>
+  </body>
+</html>

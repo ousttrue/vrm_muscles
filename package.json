@@ -10,7 +10,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "schema": "vitest run tests/poseSchema.test.ts -u",
-    "models": "node scripts/fetch-models.mjs"
+    "models": "node scripts/fetch-models.mjs",
+    "blender": "python blender/build.py"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "1.2.3",

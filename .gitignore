@@ -6,3 +6,5 @@ coverage/
 *.vrm
 *.glb
 public/mediapipe/
+public/blender/
+__pycache__/

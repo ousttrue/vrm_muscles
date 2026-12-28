@@ -169,6 +169,10 @@ lookAt yaw=15 pitch=-5
 │  └─ README.md                    # ポーズ付けのリグ（全身の IK・座り・手）の説明（実験）
 ├─ faceanchor/
 │  └─ README.md                    # face anchor（ARKit の 52 個）の box マンの顔と、VRM への変換例（実験）
+├─ blender/                       # Blender の拡張機能（マッスルのテキストのコピー・貼り付け）。README.md に説明
+│  ├─ vrm_muscles/                 # 拡張機能の本体（Python）。計算とテキストは src/muscles・src/pose の移植
+│  ├─ build.py                     # zip・index.json（拡張リポジトリ）・配布ページを public/blender/ に作る
+│  └─ tests/                       # golden.json は TypeScript 版の結果（tests/blenderGolden.test.ts が生成）
 ├─ docs/
 │  └─ dependency-audit.md          # 依存パッケージの監査記録
 ├─ src/
@@ -219,6 +223,9 @@ lookAt yaw=15 pitch=-5
 ```
 npm ci            # 依存のインストール（lock に従う）
 npm run models    # MediaPipe のモデルを public/mediapipe/ に取得（box man の画像推定用。sha256 照合）
+npm run blender   # Blender の拡張機能と配布ページを public/blender/ に作成
+python blender/tests/test_pure.py             # 拡張機能のテスト（Blender なし）
+python blender/tests/run_blender.py <blender> # 実物の Blender でのテスト（設定は隔離される）
 npm run dev       # 開発サーバー
 npm run build     # 本番ビルド（dist/）
 npm run preview   # ビルド結果の確認
@@ -226,6 +233,13 @@ npm test          # Vitest
 npm run schema    # ポーズの JSON Schema を public/schema/ に生成
 npm run typecheck # tsc --noEmit
 ```
+
+## Blender の拡張機能
+
+- `src/muscles`・`src/pose` の計算やテキスト表記を変えたら、`blender/vrm_muscles` の Python も合わせる。
+  `npx vitest run tests/blenderGolden.test.ts -u` で `golden.json` を更新し、`test_pure.py` で一致を確認する。
+- プロファイルは `src/profile/*.json` を zip に入れる。Python 側に複製しない。
+- 配布する中身を変えたら `blender_manifest.toml` の `version` を上げる（上げないと、利用者に更新が届かない）。
 
 ## 作業の進め方
 

@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+_JA = {
+    "Copy Muscle Text": "マッスルのテキストをコピー",
+    "Paste Muscle Text": "マッスルのテキストを貼り付け",
+    "Copy the pose to the clipboard as muscle text": "ポーズをマッスルのテキスト表記でクリップボードにコピーします",
+    "Pose the armature by the muscle text in the clipboard": "クリップボードのマッスルのテキストで、アーマチュアにポーズを付けます",
+    "Include the Hips": "腰（root）も含める",
+    "Copy and paste the position and rotation of the hips (root) too": "腰（root）の位置と回転もコピー・貼り付けします",
+    "Copy a Part": "部分だけコピー",
+    "Whole Body": "全身",
+    "Legs": "脚",
+    "Both Hands": "両手",
+    "Left Hand": "左手",
+    "Right Hand": "右手",
+    "Select an armature": "アーマチュアを選択してください",
+    "Humanoid bones: {} / {}": "ヒューマノイドのボーン: {} / {}",
+    "Found by: {}": "対応の取得元: {}",
+    "Bone Names": "ボーン名から推定",
+    "({} warnings, see the Info editor)": "（警告 {} 件。情報エディターで確認できます）",
+    "The armature shows its rest position; switch it to the pose position": "レスト位置を表示中です。ポーズ位置に切り替えてください",
+    "Humanoid bones not found: {}": "ヒューマノイドのボーンが見つかりません: {}",
+    "One bone is assigned to several humanoid bones": "1 つのボーンが、複数のヒューマノイドボーンに割り当てられています",
+    "The parent of {} is not {}, as it is in VRM": "{} の親が、VRM のとおり {} になっていません",
+    "The rest position is not a T-Pose, the values will be off: {}": "レスト位置が T-Pose ではないので、値がずれます: {}",
+    "Rotation the muscles cannot express was dropped: {}": "マッスルで表せない回転を捨てました: {}",
+    "Clamped to the range: {}": "可動域に収めました: {}",
+    "Copied the muscle text": "マッスルのテキストをコピーしました",
+    "Pasted the muscle text": "マッスルのテキストを貼り付けました",
+    "The JSON notation is not supported; copy the text notation": "JSON 表記には対応していません。テキスト表記をコピーしてください",
+    "There is no muscle text in the clipboard": "クリップボードにマッスルのテキストがありません",
+    "Not used in Blender: {}": "Blender では使いません: {}",
+    "Constraints may override the pose of: {}": "コンストレイントがポーズを上書きする可能性があります: {}",
+}
+_JA_DICT = {(context, en): ja for en, ja in _JA.items() for context in ("*", "Operator")}
+TRANSLATIONS = {"ja_JP": _JA_DICT, "ja": _JA_DICT}
